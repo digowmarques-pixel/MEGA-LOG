@@ -30,8 +30,8 @@ Não precisa instalar mais nada — o leitor de clipes (ffprobe) e o checksum xx
 
 1. **Primeira vez:** o app pede a **pasta do NAS** (Mac: `/Volumes/…` · Windows: a unidade de rede, ex. `Z:\`).
 2. **Coloque o cartão no leitor.** Ele aparece na tela com a marca da câmera e já fica selecionado.
-3. **Preencha:** trabalho (a lista mostra os que já existem no NAS), câmera (CAM 01 / CAM 02 / DRONE),
-   diária, responsável e, se quiser, a etiqueta do cartão. A conferência roda sozinha enquanto você digita.
+3. **Preencha:** trabalho (a lista mostra os que já existem no NAS), câmera (CAM 01 / CAM 02 / DRONE)
+   e responsável. A conferência roda sozinha enquanto você digita.
 4. Clique em **COPIAR E VERIFICAR**. Pode colocar o próximo cartão enquanto o anterior copia.
 5. Espere o resultado:
    - 🟩 **TUDO CONFERE — PODE FORMATAR O CARTÃO** → clique em **Ejetar cartão**.
@@ -44,9 +44,9 @@ Não precisa instalar mais nada — o leitor de clipes (ffprobe) e o checksum xx
 NAS/
 └── NOME DO TRABALHO/
     ├── CAM 01/
-    │   └── 2026-12-12_D01_CARTAO01/          ← cartão inteiro, estrutura original
-    │       ├── PRIVATE/… ou DCIM/…
-    │       ├── 2026-12-12_D01_CARTAO01_<data>.mhl   ← checksums (padrão da indústria)
+    │   └── 2026-12-12_CARTAO01/              ← só a mídia, sem o caminho do cartão
+    │       ├── C0001.MP4  C0001M01.XML  C0002.MP4 …
+    │       ├── 2026-12-12_CARTAO01_<hora>.mhl  ← checksums (padrão da indústria)
     │       └── _RELATORIO/  relatorio.html · relatorio.json · arquivos.csv
     ├── CAM 02/
     ├── DRONE/
@@ -54,6 +54,13 @@ NAS/
         ├── ingest_log.csv                     ← uma linha por cartão (abre no Excel)
         └── cartoes/*.json                     ← usado pelo Painel
 ```
+
+O Mega Log procura **fotos, vídeos, proxies e áudio de todas as extensões em todas as pastas** do cartão
+(MP4, MOV, MXF, BRAW, R3D, ARRI, CR3, NEF, ARW, RW2, DNG, HEIC, LRF, WAV…) e copia direto na pasta do cartão,
+junto com os arquivos de apoio da mesma pasta (XML da Sony, SRT do drone, sidecar da Blackmagic).
+Miniaturas geradas pela câmera ficam de fora. Se duas pastas tiverem arquivos com o mesmo nome, o nome da pasta
+vai na frente (`100_PANA_P1000001.MOV`). Para copiar o cartão inteiro com as pastas:
+Configurações → **O que copiar do cartão**. O relatório (`arquivos.csv`) guarda de qual pasta do cartão veio cada arquivo.
 
 ## O que o Mega Log confere
 
@@ -69,7 +76,7 @@ NAS/
 
 ## Painel
 
-Trabalhos, cartões, volume no NAS, horas de material, gráficos por câmera e por diária, alertas
+Trabalhos, cartões, volume no NAS, horas de material, gráficos por câmera e por data, alertas
 (erro, descarga incompleta, cartão repetido, pasta fora do padrão) e busca "onde está o clipe C0042?".
 Qualquer computador com o Mega Log e acesso ao NAS vê o mesmo painel.
 

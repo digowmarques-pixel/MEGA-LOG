@@ -33,6 +33,8 @@ def validar(dados, cfg, trabalhos_existentes):
     msgs = []
 
     for campo in cfg.get("campos_obrigatorios", []):
+        if campo in ("diaria", "cartao"):  # campos que não existem mais na tela
+            continue
         if not d.get(campo):
             msgs.append({"nivel": "erro", "texto": f"Preencha o campo obrigatório: {NOMES_CAMPOS.get(campo, campo)}."})
 

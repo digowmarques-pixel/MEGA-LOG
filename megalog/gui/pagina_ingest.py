@@ -4,7 +4,7 @@ import os
 from PySide6.QtCore import QSettings, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCompleter, QFileDialog, QFrame, QGridLayout,
                                QHBoxLayout, QLabel, QLineEdit, QComboBox, QMessageBox, QPushButton,
-                               QScrollArea, QSpinBox, QVBoxLayout, QWidget)
+                               QScrollArea, QVBoxLayout, QWidget)
 
 from ..core import config, ingest, painel, sistema, volumes
 from . import acoes, tema
@@ -12,17 +12,6 @@ from .fluxo import FlowLayout
 from .tema import rgba
 from .widgets import (BarraEtapas, CartaoTile, Fases, ListaMensagens, Pill, Progresso, bloco, em_segundo_plano,
                       gb, hms, rotulo)
-
-
-class SpinDiaria(QSpinBox):
-    def __init__(self):
-        super().__init__()
-        self.setRange(1, 999)
-        self.setPrefix("D")
-        self.setMinimumWidth(110)
-
-    def textFromValue(self, v):
-        return f"{v:02d}"
 
 
 def _scroll(widget):
@@ -149,7 +138,7 @@ class JobCard(QFrame):
         self.estado = e
         self.fonte = e.get("fonte", "")
         self.titulo.setText(f"{e.get('trabalho')}  ›  {e.get('camera')}  ›  {e.get('pasta_cartao') or '…'}")
-        self.origem.setText(f"Cartão: {e.get('fonte')}   ·   {e.get('total_arquivos', 0)} arquivos   ·   Diária {e.get('diaria') or ''}")
+        self.origem.setText(f"Cartão: {e.get('fonte')}   ·   {e.get('total_arquivos', 0)} arquivos")
         self.fases.definir(e["fase"], e["status"])
         fim = e["fase"] == "concluido"
         if not fim:
@@ -283,23 +272,14 @@ class PaginaIngest(QWidget):
         self.grupo_cam = QButtonGroup(self)
         self.grupo_cam.setExclusive(True)
         g.addLayout(self.linha_cams, 3, 0, 1, 3)
-        self.diaria = SpinDiaria()
         self.responsavel = QLineEdit()
         self.responsavel.setPlaceholderText("Quem está descarregando")
-        self.etiqueta = QLineEdit()
-        self.etiqueta.setPlaceholderText("ex.: SD 128 #3 (opcional)")
-        g.addWidget(rotulo("Diária"), 4, 0)
-        g.addWidget(rotulo("Responsável"), 4, 1)
-        g.addWidget(rotulo("Etiqueta do cartão"), 4, 2)
-        g.addWidget(self.diaria, 5, 0)
-        g.addWidget(self.responsavel, 5, 1)
-        g.addWidget(self.etiqueta, 5, 2)
+        g.addWidget(rotulo("Responsável"), 4, 0, 1, 3)
+        g.addWidget(self.responsavel, 5, 0, 1, 3)
         self.obs = QLineEdit()
         self.obs.setPlaceholderText("Observações (opcional) — ex.: cartão com aviso de erro na câmera")
         g.addWidget(rotulo("Observações"), 6, 0, 1, 3)
         g.addWidget(self.obs, 7, 0, 1, 3)
-        g.setColumnStretch(1, 2)
-        g.setColumnStretch(2, 2)
         l2.addLayout(g)
         col.addWidget(b2)
 
@@ -385,9 +365,7 @@ class PaginaIngest(QWidget):
         self.debounce.setInterval(450)
         self.debounce.timeout.connect(self._prechecar)
         self.trabalho.editTextChanged.connect(self._mudou)
-        self.diaria.valueChanged.connect(self._mudou)
         self.responsavel.textChanged.connect(self._mudou)
-        self.etiqueta.textChanged.connect(self._mudou)
         self.timer_vol = QTimer(self)
         self.timer_vol.timeout.connect(self.ler_volumes)
         self.timer_vol.start(2500)
@@ -396,7 +374,6 @@ class PaginaIngest(QWidget):
         self.timer_jobs.start(400)
 
         self.responsavel.setText(self.settings.value("responsavel", ""))
-        self.diaria.setValue(int(self.settings.value("diaria", 1)))
         self.aplicar_config()
         self.ler_volumes()
         self._atualizar_tela()
@@ -519,8 +496,7 @@ class PaginaIngest(QWidget):
     # ------------------------------------------------------------ conferência automática
     def _dados(self):
         return {"fonte": self.fonte, "trabalho": self.trabalho.currentText(), "camera": self.camera(),
-                "diaria": f"D{self.diaria.value():02d}", "responsavel": self.responsavel.text(),
-                "cartao": self.etiqueta.text(), "observacoes": self.obs.text()}
+                "responsavel": self.responsavel.text(), "observacoes": self.obs.text()}
 
     def _mudou(self, *a):
         self.pre = None
@@ -634,13 +610,11 @@ class PaginaIngest(QWidget):
             QMessageBox.warning(self, "Não foi possível iniciar", str(e))
             return
         self.settings.setValue("responsavel", self.responsavel.text())
-        self.settings.setValue("diaria", self.diaria.value())
         self.settings.setValue("trabalho", pre["dados"]["trabalho"])
         self._adicionar_card(job.id)
-        # prepara para o próximo cartão (mantém trabalho, diária e responsável)
+        # prepara para o próximo cartão (mantém trabalho e responsável)
         self.fonte = ""
         self.fonte_manual = None
-        self.etiqueta.clear()
         self.obs.clear()
         self.grupo_cam.setExclusive(False)
         for b in self.grupo_cam.buttons():

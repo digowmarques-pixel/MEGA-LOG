@@ -20,7 +20,7 @@ def montar(cfg, forcar=False):
 
     for r in regs:
         t = r.get("totais", {})
-        cartoes.append({k: r.get(k) for k in ("id", "status", "trabalho", "camera", "diaria", "pasta_cartao", "cartao",
+        cartoes.append({k: r.get(k) for k in ("id", "status", "trabalho", "camera", "pasta_cartao",
                                               "responsavel", "inicio", "fim", "maquina", "algoritmo")}
                        | {"fabricante": (r.get("camera_detectada") or {}).get("fabricante"),
                           "arquivos": t.get("arquivos", 0), "clipes": t.get("clipes", 0), "bytes": t.get("bytes", 0),
@@ -29,14 +29,16 @@ def montar(cfg, forcar=False):
                           "avisos": [m["texto"] for m in r.get("mensagens", []) if m["nivel"] == "aviso"][:3]})
         tr = trabalhos.setdefault(r.get("trabalho"), {"trabalho": r.get("trabalho"), "cartoes": 0, "bytes": 0, "duracao": 0,
                                                      "clipes": 0, "status": {"ok": 0, "aviso": 0, "erro": 0, "em_andamento": 0, "cancelado": 0},
-                                                     "por_camera": {}, "por_diaria": {}, "ultimo": ""})
+                                                     "por_camera": {}, "por_data": {}, "ultimo": ""})
         tr["cartoes"] += 1
         tr["bytes"] += t.get("bytes", 0)
         tr["duracao"] += t.get("duracao_midia_seg", 0)
         tr["clipes"] += t.get("clipes", 0)
         tr["status"][r.get("status")] = tr["status"].get(r.get("status"), 0) + 1
-        for chave, campo in (("por_camera", "camera"), ("por_diaria", "diaria")):
-            g = tr[chave].setdefault(r.get(campo) or "?", {"cartoes": 0, "bytes": 0, "duracao": 0})
+        dia = (r.get("inicio") or "")[:10]
+        dia = f"{dia[8:10]}/{dia[5:7]}/{dia[:4]}" if len(dia) == 10 else "?"
+        for chave, valor in (("por_camera", r.get("camera") or "?"), ("por_data", dia)):
+            g = tr[chave].setdefault(valor, {"cartoes": 0, "bytes": 0, "duracao": 0})
             g["cartoes"] += 1
             g["bytes"] += t.get("bytes", 0)
             g["duracao"] += t.get("duracao_midia_seg", 0)
@@ -78,7 +80,7 @@ def montar(cfg, forcar=False):
         if t not in trabalhos:
             trabalhos[t] = {"trabalho": t, "cartoes": 0, "bytes": 0, "duracao": 0, "clipes": 0,
                             "status": {"ok": 0, "aviso": 0, "erro": 0, "em_andamento": 0, "cancelado": 0},
-                            "por_camera": {}, "por_diaria": {}, "ultimo": "", "sem_log": True}
+                            "por_camera": {}, "por_data": {}, "ultimo": "", "sem_log": True}
 
     cartoes.sort(key=lambda c: c.get("inicio") or "", reverse=True)
     dados = {"raiz": raiz, "atualizado": time.strftime("%H:%M:%S"),
@@ -98,7 +100,7 @@ def buscar(cfg, termo, limite=200):
         for a in r.get("arquivos", []):
             if termo in a["rel"].upper():
                 achados.append({"arquivo": a["rel"], "trabalho": r.get("trabalho"), "camera": r.get("camera"),
-                                "pasta_cartao": r.get("pasta_cartao"), "diaria": r.get("diaria"), "id": r.get("id"),
+                                "pasta_cartao": r.get("pasta_cartao"), "data": (r.get("inicio") or "")[:10], "id": r.get("id"),
                                 "caminho": os.path.join((r.get("destinos") or [{}])[0].get("caminho", ""), *a["rel"].split("/"))})
                 if len(achados) >= limite:
                     return achados

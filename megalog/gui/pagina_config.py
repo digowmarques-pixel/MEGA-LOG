@@ -8,8 +8,7 @@ from ..core import config, metadados, util
 from . import tema
 from .widgets import bloco, rotulo
 
-CAMPOS = {"trabalho": "Trabalho", "camera": "Câmera", "diaria": "Diária", "responsavel": "Responsável",
-          "cartao": "Etiqueta do cartão", "observacoes": "Observações"}
+CAMPOS = {"trabalho": "Trabalho", "camera": "Câmera", "responsavel": "Responsável", "observacoes": "Observações"}
 
 
 class PaginaConfig(QWidget):
@@ -37,6 +36,13 @@ class PaginaConfig(QWidget):
         h.addWidget(bt)
         l1.addLayout(h)
         l1.addWidget(rotulo("Estrutura criada:  NAS › TRABALHO › CÂMERA › pasta do cartão", "dica"))
+        l1.addWidget(rotulo("O que copiar do cartão"))
+        self.modo = QComboBox()
+        self.modo.addItem("Só os arquivos da pasta dos clipes, sem o caminho do cartão (recomendado)", "midia")
+        self.modo.addItem("O cartão inteiro, com todas as pastas (PRIVATE/M4ROOT/CLIP…)", "completo")
+        l1.addWidget(self.modo)
+        l1.addWidget(rotulo("Ex.: Sony → C0001.MP4 + C0001M01.XML direto na pasta do cartão. "
+                            "Miniaturas e arquivos de sistema da câmera ficam de fora.", "dica"))
         l1.addWidget(rotulo("Cópias extras ao mesmo tempo (opcional — uma pasta por linha, ex.: HD de backup)"))
         self.extras = QPlainTextEdit()
         self.extras.setFixedHeight(70)
@@ -51,7 +57,7 @@ class PaginaConfig(QWidget):
         l2.addWidget(rotulo("Câmeras (separadas por vírgula)"))
         self.cameras = QLineEdit()
         l2.addWidget(self.cameras)
-        l2.addWidget(rotulo("Nome da pasta de cada cartão  —  variáveis: {data} {diaria} {n:02d}"))
+        l2.addWidget(rotulo("Nome da pasta de cada cartão  —  variáveis: {data} {n:02d}"))
         self.padrao = QLineEdit()
         self.exemplo = rotulo("", "dica")
         self.padrao.textChanged.connect(self._exemplo)
@@ -63,7 +69,7 @@ class PaginaConfig(QWidget):
         for i, (k, n) in enumerate(CAMPOS.items()):
             c = QCheckBox(n)
             self.obrig[k] = c
-            g.addWidget(c, i // 3, i % 3)
+            g.addWidget(c, i // 4, i % 4)
         l2.addLayout(g)
         col.addWidget(b2)
 
@@ -131,6 +137,7 @@ class PaginaConfig(QWidget):
         self.nas.setText(c.get("destino_nas", ""))
         self.extras.setPlainText("\n".join(c.get("destinos_extras") or []))
         self.cameras.setText(", ".join(c.get("cameras", [])))
+        self.modo.setCurrentIndex(max(self.modo.findData(c.get("modo_copia", "midia")), 0))
         self.padrao.setText(c.get("padrao_pasta_cartao", ""))
         for k, cb in self.obrig.items():
             cb.setChecked(k in c.get("campos_obrigatorios", []))
@@ -165,7 +172,7 @@ class PaginaConfig(QWidget):
         config.salvar({
             "destino_nas": self.nas.text().strip(),
             "destinos_extras": [x.strip() for x in self.extras.toPlainText().splitlines() if x.strip()],
-            "cameras": cams, "padrao_pasta_cartao": padrao,
+            "cameras": cams, "padrao_pasta_cartao": padrao, "modo_copia": self.modo.currentData(),
             "campos_obrigatorios": [k for k, cb in self.obrig.items() if cb.isChecked()],
             "algoritmo_hash": self.alg.currentData(), "usar_ffprobe": self.usar_ff.isChecked(),
             "caminho_ffprobe": self.ffpath.text().strip(), "som_ao_concluir": self.som.isChecked(),

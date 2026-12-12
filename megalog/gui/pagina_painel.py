@@ -95,7 +95,7 @@ class PaginaPainel(QWidget):
         lt.addWidget(self.tab_trab)
         graf = QHBoxLayout()
         self.g_cam = GraficoBarras("Volume por câmera")
-        self.g_dia = GraficoBarras("Volume por diária")
+        self.g_dia = GraficoBarras("Volume por data")
         graf.addWidget(self.g_cam)
         graf.addSpacing(20)
         graf.addWidget(self.g_dia)
@@ -129,13 +129,13 @@ class PaginaPainel(QWidget):
         hc.addWidget(self.f_status)
         lc.addLayout(hc)
         lc.addWidget(rotulo("Dois cliques num cartão abrem o relatório."))
-        self.tab_cart = _tabela(["Data", "Trabalho", "Câmera", "Diária", "Pasta", "Clipes", "Volume", "Material", "Responsável", "Status"])
+        self.tab_cart = _tabela(["Data", "Trabalho", "Câmera", "Pasta", "Clipes", "Volume", "Material", "Responsável", "Status"])
         self.tab_cart.setMinimumHeight(320)
         self.tab_cart.verticalHeader().setDefaultSectionSize(40)
         hh = self.tab_cart.horizontalHeader()
-        for i in range(10):
+        for i in range(9):
             hh.setSectionResizeMode(i, QHeaderView.ResizeToContents)
-        hh.setSectionResizeMode(4, QHeaderView.Stretch)
+        hh.setSectionResizeMode(3, QHeaderView.Stretch)
         self.tab_cart.cellDoubleClicked.connect(self._abrir_cartao)
         lc.addWidget(self.tab_cart)
         col.addWidget(bc)
@@ -224,14 +224,14 @@ class PaginaPainel(QWidget):
         tr = [x for x in self.dados["trabalhos"] if not t or x["trabalho"] == t]
         por_cam, por_dia = {}, {}
         for x in tr:
-            for dst, src in ((por_cam, x["por_camera"]), (por_dia, x["por_diaria"])):
+            for dst, src in ((por_cam, x["por_camera"]), (por_dia, x["por_data"])):
                 for k, v in src.items():
                     a = dst.setdefault(k, {"bytes": 0, "duracao": 0, "cartoes": 0})
                     for c in a:
                         a[c] += v[c]
         fmt = lambda d: [(k, v["bytes"], f"{gb(v['bytes'])} · {v['cartoes']} cart.") for k, v in sorted(d.items())]
         self.g_cam.titulo = f"Volume por câmera — {t or 'todos os trabalhos'}"
-        self.g_dia.titulo = f"Volume por diária — {t or 'todos os trabalhos'}"
+        self.g_dia.titulo = f"Volume por data — {t or 'todos os trabalhos'}"
         self.g_cam.definir(fmt(por_cam))
         self.g_dia.definir(fmt(por_dia))
 
@@ -242,10 +242,10 @@ class PaginaPainel(QWidget):
         lista = [c for c in self.dados["cartoes"] if (not ft or c["trabalho"] == ft) and (not fs or c["status"] == fs)][:500]
         self.tab_cart.setRowCount(len(lista))
         for i, c in enumerate(lista):
-            vals = [(c.get("inicio") or "")[:16].replace("T", " "), c["trabalho"], c["camera"], c["diaria"],
+            vals = [(c.get("inicio") or "")[:16].replace("T", " "), c["trabalho"], c["camera"],
                     c["pasta_cartao"], c["clipes"], gb(c["bytes"]), hms(c["duracao"]), c["responsavel"]]
             for j, v in enumerate(vals):
-                al = Qt.AlignRight | Qt.AlignVCenter if j in (5, 6, 7) else None
+                al = Qt.AlignRight | Qt.AlignVCenter if j in (4, 5, 6) else None
                 it = _item(v, al, c["id"] if j == 0 else None)
                 dica = "\n".join(c.get("erros", []) + c.get("avisos", []))
                 if dica:
@@ -256,7 +256,7 @@ class PaginaPainel(QWidget):
             h.setContentsMargins(4, 0, 4, 0)
             h.addWidget(Pill(c["status"]))
             h.addStretch(1)
-            self.tab_cart.setCellWidget(i, 9, w)
+            self.tab_cart.setCellWidget(i, 8, w)
 
     def _abrir_cartao(self, linha, _col):
         it = self.tab_cart.item(linha, 0)
@@ -277,10 +277,10 @@ class PaginaPainel(QWidget):
         dlg.resize(1000, 520)
         lay = QVBoxLayout(dlg)
         lay.addWidget(QLabel(f"<b>{len(res)}</b> arquivo(s) encontrados para “{termo}”. Dois cliques abrem a pasta no NAS."))
-        t = _tabela(["Arquivo", "Trabalho", "Câmera", "Diária", "Pasta do cartão"])
+        t = _tabela(["Arquivo", "Trabalho", "Câmera", "Data", "Pasta do cartão"])
         t.setRowCount(len(res))
         for i, r in enumerate(res):
-            for j, v in enumerate((r["arquivo"], r["trabalho"], r["camera"], r["diaria"], r["pasta_cartao"])):
+            for j, v in enumerate((r["arquivo"], r["trabalho"], r["camera"], r["data"], r["pasta_cartao"])):
                 t.setItem(i, j, _item(v, dado=r["caminho"] if j == 0 else None))
         t.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
         t.cellDoubleClicked.connect(lambda l, c: acoes.abrir_pasta(os.path.dirname(t.item(l, 0).data(Qt.UserRole))))

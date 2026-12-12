@@ -3,21 +3,44 @@ estrutura está completa."""
 import os
 import re
 
-EXT_VIDEO = {".MP4", ".MOV", ".MXF", ".BRAW", ".MTS", ".M2TS", ".AVI", ".R3D", ".CRM"}
-EXT_FOTO = {".JPG", ".JPEG", ".RW2", ".ARW", ".DNG", ".HEIC", ".HIF", ".TIF"}
-EXT_AUDIO = {".WAV", ".MP3", ".AAC", ".M4A"}
-# Arquivos de proxy / miniatura que não contam como "clipe"
-EXT_AUX = {".LRF", ".SRT", ".XML", ".THM", ".SIDECAR", ".BIN", ".CPI", ".BDM", ".MPL", ".INF"}
+# Todas as extensões de foto, vídeo e áudio que procuramos em todas as pastas do cartão
+EXT_VIDEO = {
+    ".MP4", ".MOV", ".MXF", ".BRAW", ".R3D", ".CRM", ".ARI", ".ARX", ".MTS", ".M2TS", ".M2T", ".TS", ".AVI",
+    ".MKV", ".WEBM", ".M4V", ".3GP", ".3G2", ".MPG", ".MPEG", ".MPE", ".M2V", ".VOB", ".WMV", ".ASF", ".FLV",
+    ".F4V", ".DV", ".DIF", ".HEVC", ".H264", ".H265", ".264", ".265", ".INSV", ".360", ".NEV", ".CINE", ".OGV",
+    ".RMF", ".VRW", ".XAVC", ".MJPG", ".MJPEG", ".Y4M", ".AVCHD", ".MOD", ".TOD", ".DAV",
+}
+EXT_PROXY = {".LRF", ".LRV"}  # proxies de baixa resolução (DJI, GoPro, Insta360)
+EXT_FOTO = {
+    ".JPG", ".JPEG", ".JPE", ".HEIC", ".HEIF", ".HIF", ".PNG", ".TIF", ".TIFF", ".BMP", ".GIF", ".WEBP", ".AVIF",
+    ".JXL", ".DNG", ".RW2", ".RWL", ".ARW", ".SR2", ".SRF", ".CR2", ".CR3", ".CRW", ".NEF", ".NRW", ".ORF", ".RAF",
+    ".PEF", ".SRW", ".3FR", ".FFF", ".IIQ", ".ERF", ".MOS", ".MRW", ".X3F", ".GPR", ".INSP", ".DCR", ".KDC",
+    ".K25", ".MEF", ".RAW", ".RWZ", ".EXR", ".PSD", ".JPS", ".MPO",
+}
+EXT_AUDIO = {".WAV", ".BWF", ".MP3", ".AAC", ".M4A", ".AIF", ".AIFF", ".FLAC", ".OGG", ".OPUS", ".WMA", ".AC3",
+             ".CAF", ".AMR"}
+EXT_MIDIA = EXT_VIDEO | EXT_PROXY | EXT_FOTO | EXT_AUDIO
+# Arquivos de apoio que não são clipe (metadados, legendas de GPS, índices)
+EXT_AUX = {".SRT", ".XML", ".THM", ".SIDECAR", ".BIN", ".CPI", ".BDM", ".MPL", ".INF", ".XMP", ".RMD", ".LOG"}
+# Pastas de miniaturas geradas pela câmera (não são material gravado)
+PASTAS_MINIATURA = {"THMBNL", "THUMBNAIL", "THUMBNAILS", ".THUMBNAILS", "AVCHDTN", "CANONMSC", "THM", "THUMB"}
 
 
 def ext(rel):
     return os.path.splitext(rel)[1].upper()
 
 
+def eh_miniatura(rel):
+    partes = rel.upper().split("/")[:-1]
+    return any(p in PASTAS_MINIATURA for p in partes) or ext(rel) == ".THM"
+
+
 def tipo_arquivo(rel):
     e = ext(rel)
-    up = rel.upper()
-    if "/SUB/" in up or "/PROXY" in up or up.startswith("SUB/"):
+    up = "/" + rel.upper()
+    if eh_miniatura(rel):
+        return "miniatura"
+    if e in EXT_PROXY or (e in EXT_VIDEO and ("/SUB/" in up or "/PROXY" in up)):
         return "proxy"
     if e in EXT_VIDEO:
         return "video"
@@ -117,3 +140,51 @@ def conferir_camera_escolhida(camera, fabricante):
     if "DRONE" in cam and fabricante in ("Sony", "Blackmagic", "Panasonic"):
         msgs.append({"nivel": "aviso", "texto": f"A câmera escolhida foi DRONE, mas o cartão parece ser {fabricante}."})
     return msgs
+
+
+def selecionar(arquivos, modo="midia"):
+    """Escolhe o que vai para o NAS.
+
+    modo "midia":    procura fotos, vídeos, proxies e áudio de qualquer extensão em TODAS as pastas do cartão
+                     e copia direto na pasta do cartão, sem o caminho (junto vão os arquivos de apoio que
+                     estão na mesma pasta: XML da Sony, SRT do drone, sidecar da Blackmagic…).
+                     Só as miniaturas geradas pela câmera (THMBNL etc.) ficam de fora.
+    modo "completo": o cartão inteiro com a estrutura original.
+
+    Cada arquivo ganha "origem" (caminho no cartão) e "rel" (caminho no NAS).
+    Retorna (selecionados, info) — info: pastas usadas, quantos ficaram de fora, nomes renomeados.
+    """
+    for a in arquivos:
+        a.setdefault("origem", a["rel"])
+    if modo == "completo":
+        for a in arquivos:
+            a["rel"] = a["origem"]
+        return arquivos, {"pastas": [], "ignorados": 0, "renomeados": []}
+
+    def pasta(a):
+        return os.path.dirname(a["origem"])
+
+    pastas = sorted({pasta(a) for a in arquivos if a["tipo"] in ("video", "foto", "audio", "proxy")})
+    if not pastas:  # nada reconhecido como mídia: copia tudo para não perder nada
+        return selecionar(arquivos, "completo")[0], {"pastas": [], "ignorados": 0, "renomeados": [], "sem_midia": True}
+    sel = [a for a in arquivos if pasta(a) in pastas and a["tipo"] != "miniatura"]
+    # nomes repetidos em pastas diferentes (ex.: 100_PANA e 101_PANA) ganham o nome da pasta na frente
+    contagem = {}
+    for a in sel:
+        n = os.path.basename(a["origem"]).upper()
+        contagem[n] = contagem.get(n, 0) + 1
+    renomeados = []
+    for a in sel:
+        nome = os.path.basename(a["origem"])
+        if contagem[nome.upper()] > 1:
+            pai = os.path.basename(pasta(a)) or "RAIZ"
+            a["rel"] = f"{pai}_{nome}"
+            renomeados.append(f"{a['origem']} → {a['rel']}")
+        else:
+            a["rel"] = nome
+    tipos = {}
+    for a in sel:
+        if a["tipo"] in ("video", "foto", "audio", "proxy"):
+            tipos[ext(a["rel"]).lstrip(".")] = tipos.get(ext(a["rel"]).lstrip("."), 0) + 1
+    return sel, {"pastas": pastas, "ignorados": len(arquivos) - len(sel), "renomeados": renomeados,
+                 "tipos": sorted(tipos.items(), key=lambda x: -x[1])}

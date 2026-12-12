@@ -47,8 +47,8 @@ def escanear(fonte):
 def impressao_digital(arquivos):
     """Identifica o conteúdo do cartão (nomes + tamanhos) para achar descargas repetidas."""
     h = hashlib.sha1()
-    for a in sorted(arquivos, key=lambda x: x["rel"]):
-        h.update(f"{a['rel']}\t{a['tamanho']}\n".encode("utf-8"))
+    for a in sorted(arquivos, key=lambda x: x.get("origem", x["rel"])):
+        h.update(f"{a.get('origem', a['rel'])}\t{a['tamanho']}\n".encode("utf-8"))
     return h.hexdigest()
 
 
@@ -88,6 +88,24 @@ def ler_registros(raiz):
     return list(ultimos.values())
 
 
+def mensagens_selecao(info):
+    msgs = []
+    if info.get("sem_midia"):
+        msgs.append({"nivel": "aviso", "texto": "Não achei a pasta dos clipes neste cartão — vou copiar o cartão inteiro, com as pastas."})
+    elif info.get("pastas"):
+        pastas = ", ".join(p or "(raiz do cartão)" for p in info["pastas"])
+        txt = f"Fotos e vídeos encontrados em: {pastas}. Vão direto na pasta do cartão, sem o caminho."
+        if info["ignorados"]:
+            txt += f" {info['ignorados']} arquivo(s) de sistema/miniatura da câmera ficam de fora."
+        msgs.append({"nivel": "info", "texto": txt})
+    if info.get("tipos"):
+        msgs.append({"nivel": "info", "texto": "Encontrado no cartão: " + ", ".join(f"{n}× {e}" for e, n in info["tipos"])})
+    if info.get("renomeados"):
+        msgs.append({"nivel": "aviso", "texto": f"{len(info['renomeados'])} arquivo(s) com o mesmo nome em pastas diferentes "
+                     f"receberam o nome da pasta na frente: {'; '.join(info['renomeados'][:3])}"})
+    return msgs
+
+
 def proximo_numero(pasta_camera):
     n = 0
     if os.path.isdir(pasta_camera):
@@ -99,13 +117,13 @@ def proximo_numero(pasta_camera):
 
 
 def nome_pasta_cartao(cfg, dados, pasta_camera):
-    padrao = cfg.get("padrao_pasta_cartao") or "{data}_{diaria}_CARTAO{n:02d}"
+    padrao = cfg.get("padrao_pasta_cartao") or "{data}_CARTAO{n:02d}"
     hoje = datetime.date.today().isoformat()
     n = proximo_numero(pasta_camera)
-    nome = padrao.format(data=hoje, diaria=dados.get("diaria") or "D00", n=n)
+    nome = padrao.format(data=hoje, diaria=dados.get("diaria") or "", n=n).replace("__", "_")
     while os.path.exists(os.path.join(pasta_camera, nome)):
         n += 1
-        nome = padrao.format(data=hoje, diaria=dados.get("diaria") or "D00", n=n)
+        nome = padrao.format(data=hoje, diaria=dados.get("diaria") or "", n=n).replace("__", "_")
     return nome
 
 
@@ -146,12 +164,16 @@ def pre_checar(dados_brutos, cfg):
         if not arquivos:
             msgs.append({"nivel": "erro", "texto": "O cartão está vazio (nenhum arquivo encontrado)."})
         deteccao = cameras.detectar([a["rel"] for a in arquivos])
-        msgs += cameras.conferir_estrutura(deteccao["fabricante"], arquivos)
+        modo = cfg.get("modo_copia", "midia")
+        msgs += [m for m in cameras.conferir_estrutura(deteccao["fabricante"], arquivos)
+                 if not (modo == "midia" and "MEDIAPRO" in m["texto"])]
         msgs += cameras.conferir_camera_escolhida(dados.get("camera"), deteccao["fabricante"])
+        arquivos, info = cameras.selecionar(arquivos, modo)
+        msgs += mensagens_selecao(info)
         for a in arquivos:
             resumo["arquivos"] += 1
             resumo["bytes"] += a["tamanho"]
-            chave = {"video": "videos", "foto": "fotos", "audio": "audios"}.get(a["tipo"], "outros")
+            chave = {"video": "videos", "foto": "fotos", "audio": "audios", "proxy": "videos"}.get(a["tipo"], "outros")
             resumo[chave] += 1
         if arquivos and resumo["videos"] == 0 and resumo["fotos"] == 0:
             msgs.append({"nivel": "aviso", "texto": "Nenhum arquivo de vídeo ou foto encontrado nesse cartão."})
@@ -310,6 +332,7 @@ class Ingest:
             self._msg("erro", f"Não consegui ler: {e}")
         self.total_bytes = sum(a["tamanho"] for a in self.arquivos)
         self.deteccao = cameras.detectar([a["rel"] for a in self.arquivos])
+        self.arquivos, _ = cameras.selecionar(self.arquivos, self.cfg.get("modo_copia", "midia"))
 
         pasta_cam = os.path.join(self.raizes[0], d["trabalho"], d["camera"])
         self.pasta_cartao = self.pasta_cartao_fixa or nome_pasta_cartao(self.cfg, d, pasta_cam)
@@ -324,7 +347,7 @@ class Ingest:
             if self._cancelar:
                 raise Cancelado()
             self.arquivo_atual = a["rel"]
-            src = os.path.join(self.fonte, *a["rel"].split("/"))
+            src = os.path.join(self.fonte, *a["origem"].split("/"))
             alvos = [os.path.join(p, *a["rel"].split("/")) for p in self.destinos]
             try:
                 ja_existe = all(os.path.isfile(x) and os.path.getsize(x) == a["tamanho"] for x in alvos)

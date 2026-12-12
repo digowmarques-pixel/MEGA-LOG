@@ -29,9 +29,11 @@ PADRAO = {
     # Destinos extras opcionais (ex.: um HD de backup). Copiados ao mesmo tempo que o NAS.
     "destinos_extras": [],
     "cameras": ["CAM 01", "CAM 02", "DRONE"],
-    # Pasta de cada cartão dentro de TRABALHO/CAMERA. Variáveis: {data} {diaria} {n}
-    "padrao_pasta_cartao": "{data}_{diaria}_CARTAO{n:02d}",
-    "campos_obrigatorios": ["trabalho", "camera", "diaria", "responsavel"],
+    # "midia": só os arquivos da pasta dos clipes, sem o caminho do cartão; "completo": cartão inteiro
+    "modo_copia": "midia",
+    # Pasta de cada cartão dentro de TRABALHO/CAMERA. Variáveis: {data} {n}
+    "padrao_pasta_cartao": "{data}_CARTAO{n:02d}",
+    "campos_obrigatorios": ["trabalho", "camera", "responsavel"],
     "algoritmo_hash": "auto",
     "usar_ffprobe": True,
     "caminho_ffprobe": "",

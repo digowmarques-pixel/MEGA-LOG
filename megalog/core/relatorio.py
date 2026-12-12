@@ -61,14 +61,12 @@ tr.ruim td{{background:#fde4e2}}
 </style></head><body>
 <button class="noprint" onclick="window.print()" style="float:right;padding:8px 14px">Imprimir / Salvar PDF</button>
 <h1>Relatório de descarga — {escape(r.get('trabalho') or '')}</h1>
-<div class="sub">{escape(r.get('camera') or '')} · {escape(r.get('diaria') or '')} · pasta {escape(r.get('pasta_cartao') or '')}</div>
+<div class="sub">{escape(r.get('camera') or '')} · pasta {escape(r.get('pasta_cartao') or '')}</div>
 <div class="status {st_cls}">{st_txt}</div>
 <div class="grid">
 <div><span>Trabalho</span><b>{escape(r.get('trabalho') or '')}</b></div>
 <div><span>Câmera</span><b>{escape(r.get('camera') or '')}</b></div>
-<div><span>Diária</span><b>{escape(r.get('diaria') or '')}</b></div>
 <div><span>Responsável</span><b>{escape(r.get('responsavel') or '')}</b></div>
-<div><span>Cartão (etiqueta)</span><b>{escape(r.get('cartao') or '—')}</b></div>
 <div><span>Câmera detectada</span><b>{escape(cam.get('fabricante', ''))}</b><br><small>{escape(cam.get('detalhe', ''))}</small></div>
 <div><span>Arquivos</span><b>{t.get('arquivos', 0)}</b> ({t.get('clipes', 0)} clipes, {t.get('fotos', 0)} fotos)</div>
 <div><span>Tamanho</span><b>{bytes_legivel(t.get('bytes', 0))}</b></div>
@@ -92,18 +90,18 @@ tr.ruim td{{background:#fde4e2}}
 def csv_arquivos(r):
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=";")
-    w.writerow(["arquivo", "tipo", "bytes", "duracao_seg", "codec", "resolucao", "fps", "timecode", "checksum", "algoritmo", "verificado", "erro"])
+    w.writerow(["arquivo", "origem_no_cartao", "tipo", "bytes", "duracao_seg", "codec", "resolucao", "fps", "timecode", "checksum", "algoritmo", "verificado", "erro"])
     for a in r.get("arquivos", []):
         m = a.get("midia") or {}
         ver = a.get("verificado") or []
-        w.writerow([a["rel"], a.get("tipo"), a["tamanho"], _num(m["duracao"]) if m.get("duracao") else "",
+        w.writerow([a["rel"], a.get("origem", a["rel"]), a.get("tipo"), a["tamanho"], _num(m["duracao"]) if m.get("duracao") else "",
                     m.get("codec", ""), m.get("resolucao", ""), m.get("fps", ""), m.get("timecode", ""),
                     a.get("hash", ""), r.get("algoritmo"), "sim" if ver and all(ver) and not a.get("erro") else "NAO",
                     a.get("erro", "")])
     return buf.getvalue()
 
 
-CAB_LOG = ["inicio", "fim", "status", "trabalho", "camera", "diaria", "pasta_cartao", "cartao", "responsavel",
+CAB_LOG = ["inicio", "fim", "status", "trabalho", "camera", "pasta_cartao", "responsavel",
            "camera_detectada", "arquivos", "clipes", "gb", "duracao_material", "algoritmo", "maquina", "observacoes", "id"]
 
 
@@ -116,8 +114,8 @@ def anexar_log_csv(caminho, r):
         if novo:
             w.writerow(CAB_LOG)
         w.writerow([(r.get("inicio") or "")[:19].replace("T", " "), (r.get("fim") or "")[:19].replace("T", " "),
-                    r.get("status"), r.get("trabalho"), r.get("camera"), r.get("diaria"), r.get("pasta_cartao"),
-                    r.get("cartao"), r.get("responsavel"), (r.get("camera_detectada") or {}).get("fabricante", ""),
+                    r.get("status"), r.get("trabalho"), r.get("camera"), r.get("pasta_cartao"),
+                    r.get("responsavel"), (r.get("camera_detectada") or {}).get("fabricante", ""),
                     t.get("arquivos"), t.get("clipes"), _num(t.get("bytes", 0) / 1e9),
                     duracao_legivel(t.get("duracao_midia_seg", 0)), r.get("algoritmo"), r.get("maquina"),
                     r.get("observacoes"), r.get("id")])

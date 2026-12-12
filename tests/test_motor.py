@@ -33,13 +33,15 @@ def test_descarga_ok_gera_tudo(ambiente):
     pre, job = descarregar(ambiente, "SONY")
     assert job.status in ("ok", "aviso"), job.mensagens
     destino = ambiente["nas"] / "COMERCIAL TESTE" / "CAM 01" / pre["pasta_cartao"]
-    assert (destino / "PRIVATE/M4ROOT/CLIP/C0001.MP4").exists()
+    # padrão: só a pasta dos clipes, sem o caminho do cartão
+    assert (destino / "C0001.MP4").exists() and (destino / "C0001M01.XML").exists()
+    assert not (destino / "PRIVATE").exists() and not (destino / "MEDIAPRO.XML").exists()
     assert (destino / "_RELATORIO/relatorio.html").exists()
     assert (ambiente["nas"] / "COMERCIAL TESTE/_LOG/ingest_log.csv").exists()
     mhls = [f for f in os.listdir(destino) if f.endswith(".mhl")]
     assert len(mhls) == 1
     raiz = ET.parse(destino / mhls[0]).getroot()
-    assert len(raiz.findall("hash")) == 5
+    assert [h.find("file").text for h in raiz.findall("hash")] == ["C0001.MP4", "C0001M01.XML", "C0002.MP4", "C0002M01.XML"]
     assert all(a["verificado"] == [True] for a in job.arquivos)
 
 
@@ -115,7 +117,7 @@ def test_validacao_nomes():
                            cfg, ["COCA-COLA"])
     assert d["trabalho"] == "COCA-COLA" and d["diaria"] == "D03"
     _, m = validar.validar({"trabalho": "a/b", "camera": "CAM 09", "diaria": "", "responsavel": ""}, cfg, [])
-    assert sum(1 for x in m if x["nivel"] == "erro") >= 4
+    assert sum(1 for x in m if x["nivel"] == "erro") >= 3  # trabalho com "/", câmera fora da lista, responsável
 
 
 def test_painel_e_busca(ambiente):
@@ -124,3 +126,29 @@ def test_painel_e_busca(ambiente):
     p = painel.montar(ambiente["cfg"], forcar=True)
     assert p["trabalhos"][0]["cartoes"] == 2
     assert painel.buscar(ambiente["cfg"], "C0002.MP4")[0]["camera"] == "CAM 01"
+
+
+def test_modo_cartao_completo(ambiente):
+    ambiente["cfg"]["modo_copia"] = "completo"
+    pre, job = descarregar(ambiente, "SONY")
+    destino = ambiente["nas"] / "COMERCIAL TESTE" / "CAM 01" / pre["pasta_cartao"]
+    assert job.status in ("ok", "aviso")
+    assert (destino / "PRIVATE/M4ROOT/CLIP/C0001.MP4").exists() and (destino / "PRIVATE/M4ROOT/MEDIAPRO.XML").exists()
+
+
+def test_pasta_dos_clipes_por_camera(ambiente):
+    from conftest import arq, video
+    l = ambiente["cartoes"] / "LUMIX"
+    video(str(l / "DCIM/101_PANA/P1000001.MOV"))        # mesmo nome em outra pasta
+    arq(str(l / "PRIVATE/PANA_GRP/info.bin"))
+    d = ambiente["cartoes"] / "DJI"
+    arq(str(d / "DCIM/100MEDIA/DJI_0001.SRT"), b"1")
+    arq(str(d / "MISC/THM/x.jpg"), b"x" * 2000)
+    pre, job = descarregar(ambiente, "LUMIX", "CAM 02")
+    nomes = sorted(a["rel"] for a in job.arquivos)
+    assert nomes == ["100_PANA_P1000001.MOV", "101_PANA_P1000001.MOV", "P1000002.RW2"]
+    assert any("receberam o nome da pasta" in m["texto"] for m in pre["mensagens"])
+    _, job = descarregar(ambiente, "DJI", "DRONE")
+    assert sorted(a["rel"] for a in job.arquivos) == ["DJI_0001.MP4", "DJI_0001.SRT"]
+    _, job = descarregar(ambiente, "BMPCC", "CAM 02")
+    assert [a["rel"] for a in job.arquivos] == ["A001_12111030_C001.braw"]
