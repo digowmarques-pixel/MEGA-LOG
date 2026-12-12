@@ -89,7 +89,12 @@ jobs:
         run: |
           codesign --force --deep --sign - "dist/Mega Log.app" || true
           mkdir -p stage && cp -R "dist/Mega Log.app" stage/ && ln -s /Applications stage/Applications
-          hdiutil create -volname "Mega Log" -srcfolder stage -ov -format UDZO "dist/MegaLog-${{ matrix.name }}.dmg"
+          # o hdiutil às vezes falha com "Resource busy" nos Macs do GitHub: tenta de novo
+          for i in 1 2 3 4 5; do
+            hdiutil create -volname "Mega Log" -srcfolder stage -ov -format UDZO "dist/MegaLog-${{ matrix.name }}.dmg" && break
+            echo "hdiutil falhou (tentativa $i), tentando de novo…"; sleep $((i * 10))
+          done
+          test -f "dist/MegaLog-${{ matrix.name }}.dmg"
 
       - name: ZIP + instalador (Windows)
         if: runner.os == 'Windows'
