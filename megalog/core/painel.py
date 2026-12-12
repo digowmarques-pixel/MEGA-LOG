@@ -2,7 +2,7 @@
 import os
 import time
 
-from . import ingest
+from . import ingest, saude
 
 _cache = {"t": 0, "raiz": None, "dados": None}
 
@@ -24,7 +24,7 @@ def montar(cfg, forcar=False):
                                               "responsavel", "inicio", "fim", "maquina", "algoritmo")}
                        | {"fabricante": (r.get("camera_detectada") or {}).get("fabricante"),
                           "saude": (r.get("saude") or {}).get("nivel"),
-                          "saude_motivos": (r.get("saude") or {}).get("motivos", [])[:3],
+                          "saude_motivos": [x["texto"] for x in saude.problemas(r.get("saude"))][:3],
                           "arquivos": t.get("arquivos", 0), "clipes": t.get("clipes", 0), "bytes": t.get("bytes", 0),
                           "duracao": t.get("duracao_midia_seg", 0), "com_erro": t.get("com_erro", 0),
                           "erros": [m["texto"] for m in r.get("mensagens", []) if m["nivel"] == "erro"][:3],
@@ -47,12 +47,20 @@ def montar(cfg, forcar=False):
         tr["ultimo"] = max(tr["ultimo"], r.get("inicio") or "")
 
         rotulo = f"{r.get('trabalho')} / {r.get('camera')} / {r.get('pasta_cartao')}"
+        refeita = next((x for x in regs if x is not r and x.get("impressao_digital") == r.get("impressao_digital")
+                        and x.get("status") in ("ok", "aviso")
+                        and (x.get("inicio") or "", x.get("inicio_ts") or 0) > (r.get("inicio") or "", r.get("inicio_ts") or 0)),
+                       None)
         s = r.get("saude") or {}
-        if s.get("nivel") == "substituir":
-            alertas.append({"nivel": "erro", "texto": f"{rotulo}: SUBSTITUA O CARTÃO — {s['motivos'][0]}"})
-        elif s.get("nivel") == "atencao":
-            alertas.append({"nivel": "aviso", "texto": f"{rotulo}: cartão pede atenção — {s['motivos'][0]}"})
-        if r.get("status") in ("erro", "cancelado"):
+        prob = saude.problemas(s)
+        if s.get("nivel") == "substituir" and prob:
+            alertas.append({"nivel": "erro", "texto": f"{rotulo}: SUBSTITUA O CARTÃO — {prob[0]['texto']}"})
+        elif s.get("nivel") == "atencao" and prob:
+            alertas.append({"nivel": "aviso", "texto": f"{rotulo}: cartão pede atenção — {prob[0]['texto']}"})
+        if r.get("status") in ("erro", "cancelado", "em_andamento") and refeita:
+            alertas.append({"nivel": "aviso", "texto": f"{rotulo}: descarga incompleta, já refeita com sucesso em "
+                            f"{refeita.get('camera')} / {refeita.get('pasta_cartao')} — a pasta {r.get('pasta_cartao')} pode ser apagada."})
+        elif r.get("status") in ("erro", "cancelado"):
             alertas.append({"nivel": "erro", "texto": f"{rotulo}: descarga com erro — não formatar o cartão e refazer."})
         elif r.get("status") == "em_andamento":
             alertas.append({"nivel": "erro", "texto": f"{rotulo}: descarga não terminou (em andamento ou interrompida)."})

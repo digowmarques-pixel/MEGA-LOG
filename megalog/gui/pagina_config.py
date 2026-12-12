@@ -89,7 +89,7 @@ class PaginaConfig(QWidget):
         l3.addWidget(self.ffpath)
         l3.addWidget(rotulo("SAÚDE DO CARTÃO", "secao"))
         self.saude = QCheckBox("Avaliar a saúde do cartão depois da cópia (erros e travamentos de leitura, velocidade, SMART)")
-        self.clipes = QCheckBox("Decodificar início, meio e fim de cada clipe para achar defeitos de gravação")
+        self.clipes = QCheckBox("Checar clipes (opcional): decodificar início, meio e fim de cada vídeo para achar defeitos de gravação — demora mais")
         self.fs = QCheckBox("Checar o sistema de arquivos do cartão (somente leitura — Mac)")
         for c in (self.saude, self.clipes, self.fs):
             l3.addWidget(c)
@@ -162,7 +162,7 @@ class PaginaConfig(QWidget):
         self.som.setChecked(bool(c.get("som_ao_concluir", True)))
         self.auto.setChecked(bool(c.get("atualizar_sozinho", True)))
         self.saude.setChecked(bool(c.get("checar_saude", True)))
-        self.clipes.setChecked(bool(c.get("checar_clipes", True)))
+        self.clipes.setChecked(bool(c.get("checar_clipes", False)))
         self.fs.setChecked(bool(c.get("checar_sistema_arquivos", True)))
         self.susp.setChecked(bool(c.get("impedir_suspensao", True)))
         ff = metadados.achar_ffprobe(c)

@@ -46,5 +46,5 @@ def ambiente(tmp_path, monkeypatch):
     d = cartoes / "DJI"
     video(str(d / "DCIM/100MEDIA/DJI_0001.MP4"))
     from megalog.core import config
-    cfg = dict(config.PADRAO, destino_nas=str(nas))
+    cfg = dict(config.PADRAO, destino_nas=str(nas), checar_clipes=True)
     return {"cartoes": cartoes, "nas": nas, "cfg": cfg}

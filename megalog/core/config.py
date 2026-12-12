@@ -43,7 +43,7 @@ PADRAO = {
     "repositorio_atualizacao": "digowmarques-pixel/MEGA-LOG",
     # Saúde do cartão: decodifica trechos dos clipes e checa o sistema de arquivos depois da cópia
     "checar_saude": True,
-    "checar_clipes": True,
+    "checar_clipes": False,  # opcional: decodifica início, meio e fim de cada vídeo (mais lento)
     "checar_sistema_arquivos": True,
     "impedir_suspensao": True,
 }
@@ -75,6 +75,8 @@ def salvar(novo):
         for k in PADRAO:
             if k in novo:
                 cfg[k] = novo[k]
+        cfg["destino_nas"] = normalizar(cfg.get("destino_nas"))
+        cfg["destinos_extras"] = [normalizar(x) for x in cfg.get("destinos_extras") or []]
         tmp = _caminho() + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(cfg, f, ensure_ascii=False, indent=2)
@@ -82,5 +84,11 @@ def salvar(novo):
         return cfg
 
 
+def normalizar(caminho):
+    """No Windows, 'Z:/TESTE' vira 'Z:\\TESTE' (o seletor de pastas devolve barras invertidas misturadas)."""
+    caminho = (caminho or "").strip()
+    return os.path.normpath(caminho) if caminho and os.name == "nt" else caminho
+
+
 def destinos(cfg):
-    return [d for d in [cfg.get("destino_nas", "")] + list(cfg.get("destinos_extras") or []) if d]
+    return [normalizar(d) for d in [cfg.get("destino_nas", "")] + list(cfg.get("destinos_extras") or []) if d]

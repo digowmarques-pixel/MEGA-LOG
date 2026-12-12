@@ -177,7 +177,12 @@ class BlocoSaude(QFrame):
         self.icone.setStyleSheet(f"color: {cor}; font-size: 24px; font-weight: 900; background: transparent;")
         self.titulo.setText(s.get("titulo", ""))
         self.titulo.setStyleSheet(f"color: {cor}; font-size: 16px; font-weight: 900; background: transparent;")
-        self.motivos.setText("<br>".join(f"• {m}" for m in s.get("motivos", [])))
+        from ..core import saude as _saude
+        cores = {"ruim": tema.VERMELHO, "atencao": tema.LARANJA, "ok": tema.VERDE}
+        icones = {"ruim": "✖", "atencao": "▲", "ok": "✔"}
+        self.motivos.setText("<br>".join(
+            f"<span style='color:{cores[x['nivel']]}; font-weight:900;'>{icones[x['nivel']]}</span>&nbsp; {x['texto']}"
+            for x in _saude.lista_motivos(s)))
         m = s.get("medidas") or {}
         partes = []
         if m.get("modelo"):
@@ -418,8 +423,9 @@ class Fases(QWidget):
         self.status = "em_andamento"
         self.setFixedHeight(26)
 
-    def definir(self, fase, status):
+    def definir(self, fase, status, checar_clipes=True):
         self.fase, self.status = fase, status
+        self.rotulos = {"metadados": "Checar clipes" if checar_clipes else "Ler clipes"}
         self.update()
 
     def paintEvent(self, e):
@@ -432,7 +438,8 @@ class Fases(QWidget):
         f.setPointSizeF(self.font().pointSizeF() * 0.9)
         f.setBold(True)
         p.setFont(f)
-        for i, (_, nome) in enumerate(self.ETAPAS):
+        for i, (chave, nome) in enumerate(self.ETAPAS):
+            nome = getattr(self, "rotulos", {}).get(chave, nome)
             fim = self.fase == "concluido"
             if fim:
                 cor = tema.COR_STATUS.get(self.status, tema.VERDE)

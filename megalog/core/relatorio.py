@@ -24,6 +24,17 @@ def _num(v):
 COR_SAUDE = {"ok": ("#e3f6e8", "#11632d"), "atencao": ("#fff4d6", "#7a5200"), "substituir": ("#fde4e2", "#9b1c13")}
 
 
+def _porque(r):
+    """Os motivos do status (os avisos e erros), logo abaixo da faixa colorida."""
+    if r.get("status") == "ok":
+        return ""
+    itens = [m for m in r.get("mensagens", []) if m["nivel"] in ("erro", "aviso")]
+    if not itens:
+        return ""
+    lis = "".join(f'<li class="m-{escape(m["nivel"])}">{escape(m["texto"])}</li>' for m in itens)
+    return f'<div class="porque"><b>Por quê:</b><ul>{lis}</ul></div>'
+
+
 def _bloco_saude(s):
     if not s:
         return ""
@@ -32,16 +43,21 @@ def _bloco_saude(s):
     nums = [x for x in (m.get("modelo"), bytes_legivel(m["capacidade"]) if m.get("capacidade") else "",
                         m.get("sistema_arquivos_tipo"),
                         f"leitura {m['velocidade_mb_s']:.0f} MB/s" if m.get("velocidade_mb_s") else "") if x]
-    itens = "".join(f"<li>{escape(x)}</li>" for x in s.get("motivos", []))
-    return (f'<div style="background:{fundo};color:{cor};padding:10px 14px;border-radius:8px;margin:10px 0">'
-            f'<b>Saúde do cartão: {escape(s.get("titulo", ""))}</b><ul style="margin:6px 0">{itens}</ul>'
-            f'<small>{escape(" · ".join(nums))}</small></div>')
+    from .saude import lista_motivos
+    estilo = {"ruim": ("✖", "#9b1c13"), "atencao": ("▲", "#7a5200"), "ok": ("✔", "#11632d")}
+    itens = "".join(f'<li style="list-style:none;color:{estilo[x["nivel"]][1]}"><b>{estilo[x["nivel"]][0]}</b>&nbsp; '
+                    f'{escape(x["texto"])}</li>' for x in lista_motivos(s))
+    return (f'<div style="border:1px solid {cor};border-radius:8px;margin:10px 0;padding:10px 14px">'
+            f'<b style="color:{cor}">Saúde do cartão: {escape(s.get("titulo", ""))}</b>'
+            f'<ul style="margin:6px 0;padding-left:4px">{itens}</ul>'
+            f'<small style="color:#666">{escape(" · ".join(nums))}</small></div>')
 
 
 def html(r):
     t = r.get("totais", {})
     st_txt, st_cls = STATUS_TXT.get(r.get("status"), (r.get("status"), "erro"))
-    msgs = "".join(f'<li class="m-{escape(m["nivel"])}">{escape(m["texto"])}</li>' for m in r.get("mensagens", [])) or "<li>Nenhuma observação.</li>"
+    msgs = "".join(f'<li class="m-{escape(m["nivel"])}">{escape(m["texto"])}</li>' for m in r.get("mensagens", [])
+                   if not (r.get("saude") and m["texto"].lower().startswith("saúde do cartão"))) or "<li>Nenhuma observação.</li>"
     linhas = []
     for a in r.get("arquivos", []):
         m = a.get("midia") or {}
@@ -76,6 +92,8 @@ table{{border-collapse:collapse;width:100%;font-size:11px;margin-top:8px}}
 th,td{{border-bottom:1px solid #e5e5e5;padding:4px 6px;text-align:left;vertical-align:top}} th{{background:#f5f5f7}}
 td.n{{text-align:right;white-space:nowrap}} td.h{{font-family:Menlo,Consolas,monospace;font-size:10px;color:#555}}
 tr.ruim td{{background:#fde4e2}}
+.porque{{border-left:4px solid #e0a000;background:#fffaf0;padding:8px 14px;margin:-4px 0 12px;border-radius:0 8px 8px 0}}
+.porque ul{{margin:4px 0}}
 .ass{{margin-top:40px;display:flex;gap:60px}} .ass div{{border-top:1px solid #999;padding-top:4px;width:240px;color:#666}}
 @media print{{body{{margin:12mm}} .noprint{{display:none}}}}
 </style></head><body>
@@ -83,6 +101,7 @@ tr.ruim td{{background:#fde4e2}}
 <h1>Relatório de descarga — {escape(r.get('trabalho') or '')}</h1>
 <div class="sub">{escape(r.get('camera') or '')} · pasta {escape(r.get('pasta_cartao') or '')}</div>
 <div class="status {st_cls}">{st_txt}</div>
+{_porque(r)}
 <div class="grid">
 <div><span>Trabalho</span><b>{escape(r.get('trabalho') or '')}</b></div>
 <div><span>Câmera</span><b>{escape(r.get('camera') or '')}</b></div>

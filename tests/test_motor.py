@@ -129,7 +129,7 @@ def test_painel_e_busca(ambiente):
 
 
 def test_modo_cartao_completo(ambiente):
-    ambiente["cfg"]["modo_copia"] = "completo"
+    ambiente["cfg"]["modo_copia"] = "completo"  # noqa
     pre, job = descarregar(ambiente, "SONY")
     destino = ambiente["nas"] / "COMERCIAL TESTE" / "CAM 01" / pre["pasta_cartao"]
     assert job.status in ("ok", "aviso")
@@ -223,7 +223,7 @@ def test_velocidade_comparada_com_cartoes_iguais():
     ref = saude.velocidade_referencia(regs, "SDXC", 127.8e9)
     assert 89 <= ref <= 93
     nivel, motivos = saude.classificar({"velocidade_mb_s": 40, "velocidade_ref": ref})
-    assert nivel == "atencao" and "mais lenta" in motivos[0]
+    assert nivel == "atencao" and "mais lenta" in motivos[0]["texto"]
     assert saude.classificar({"velocidade_mb_s": 88, "velocidade_ref": ref})[0] == "ok"
     assert saude.classificar({"smart": {"aprovado": True, "desgaste": 93}})[0] == "substituir"
 
@@ -261,3 +261,58 @@ def test_unidades_de_nuvem_ficam_fora():
                  "BLACKBOX", "XBOX", "DRIVE A"):
         assert not volumes.eh_nuvem(nome), nome
     assert volumes.eh_fs_virtual("macfuse") and volumes.eh_fs_virtual("dfsfuse_DFS") and not volumes.eh_fs_virtual("exfat")
+
+
+# ------------------------------------------------------------------ caso real: Lumix com "Warning" no Windows
+def test_warning_do_windows_nao_manda_substituir(monkeypatch):
+    monkeypatch.setattr(saude.platform, "system", lambda: "Windows")
+    estado, txt = saude.checar_sistema_arquivos({"estado_windows": "Warning", "operacional_windows": "Scan Needed"})
+    assert estado == "aviso" and "sem ejetar" in txt and "NA CÂMERA" in txt
+    nivel, motivos = saude.classificar({"sistema_arquivos": estado, "sistema_arquivos_txt": txt, "bytes_lidos": 13e9,
+                                        "clipes_checados": 24, "velocidade_mb_s": 280})
+    assert nivel == "atencao"                                  # antes: "substituir" (errado)
+    assert motivos[0]["nivel"] == "atencao" and "verificação" in motivos[0]["texto"]
+    assert all(m["nivel"] == "ok" for m in motivos[1:])        # o que está bom aparece como bom
+    assert saude.checar_sistema_arquivos({"estado_windows": "Healthy", "operacional_windows": "OK"})[0] == "ok"
+
+
+def test_velocidade_impossivel_vem_do_cache(monkeypatch):
+    monkeypatch.setattr(saude, "identificar", lambda f: {"barramento": "USB", "modelo": "Lexar RW310X",
+                                                         "capacidade": 119e9, "sistema_arquivos": "exFAT"})
+    monkeypatch.setattr(saude, "ler_smart", lambda info: None)
+    r = saude.avaliar("E:\\", {"velocidade_mb_s": 1280, "bytes_lidos": 13e9}, checar_fs=False)
+    assert r["medidas"].get("velocidade_cache") and "velocidade_mb_s" not in r["medidas"]
+    assert r["nivel"] == "ok" and any("memória do computador" in m["texto"] for m in r["motivos"])
+
+
+def test_descarga_incompleta_refeita(ambiente):
+    class Cancela(ingest.Ingest):
+        def _copiar(self, src, alvos):
+            r = super()._copiar(src, alvos)
+            self.cancelar()
+            return r
+    _, j1 = descarregar(ambiente, "SONY", classe=Cancela)
+    assert j1.status == "cancelado"
+    _, j2 = descarregar(ambiente, "SONY")   # pasta NOVA (não retomou)
+    assert j2.pasta_cartao != j1.pasta_cartao
+    msg = next(m for m in j2.mensagens if j1.pasta_cartao in m["texto"])
+    assert msg["nivel"] == "info" and "pode ser apagada" in msg["texto"]
+    alertas = painel.montar(ambiente["cfg"], forcar=True)["alertas"]
+    sobre_j1 = [a for a in alertas if j1.pasta_cartao in a["texto"] and "incompleta" in a["texto"]]
+    assert sobre_j1 and all(a["nivel"] == "aviso" for a in sobre_j1)
+
+
+def test_checar_clipes_e_opcional(ambiente):
+    ambiente["cfg"]["checar_clipes"] = False
+    _, job = descarregar(ambiente, "SONY")
+    assert job.med["clipes_checados"] == 0 and job.estado()["checar_clipes"] is False
+    from megalog.core import config
+    assert config.PADRAO["checar_clipes"] is False
+
+
+def test_relatorio_explica_o_aviso(ambiente):
+    from megalog.core import relatorio
+    descarregar(ambiente, "SONY")
+    _, job = descarregar(ambiente, "SONY")          # repetido -> aviso
+    html = relatorio.html(job.registro)
+    assert job.status == "aviso" and "Por quê:" in html and "JÁ FOI descarregado" in html

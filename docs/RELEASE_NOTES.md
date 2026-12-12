@@ -1,4 +1,4 @@
-## Mega Log 1.3.0
+## Mega Log 1.3.1
 
 Descarga, verificação e log dos cartões das câmeras para o NAS.
 
@@ -7,7 +7,7 @@ Descarga, verificação e log dos cartões das câmeras para o NAS.
 |---|---|
 | `MegaLog-macOS-arm64.dmg` | Mac M1, M2, M3, M4 |
 | `MegaLog-macOS-x86_64.dmg` | Mac Intel |
-| `MegaLog-Setup-1.3.0.exe` | Windows (instalador) |
+| `MegaLog-Setup-1.3.1.exe` | Windows (instalador) |
 | `MegaLog-Windows-x64-portable.zip` | Windows (sem instalar) |
 
 ### Primeira abertura
@@ -16,6 +16,19 @@ Descarga, verificação e log dos cartões das câmeras para o NAS.
 - **Windows:** se o SmartScreen avisar, clique em **Mais informações → Executar assim mesmo**.
 
 Não precisa instalar mais nada: o leitor de clipes (ffprobe) e o checksum xxHash64 já vêm dentro do app.
+
+### Correções da 1.3.1
+- **Todo aviso agora diz o porquê**: no app e no relatório aparece "Por quê:" logo abaixo da faixa colorida.
+- **"Warning" do Windows não manda mais substituir o cartão.** Ele quase sempre significa que o cartão foi retirado sem
+  ejetar ou a câmera desligou gravando — não é defeito físico. Agora aparece como **Atenção**, com a explicação e a dica
+  (formatar na câmera). "Substitua" fica só para sinais físicos: erro de leitura, gravação corrompida, SMART, travamentos.
+- Na saúde do cartão, cada item tem o seu ícone: ✖ problema, ▲ atenção, ✔ ok (antes tudo aparecia em vermelho).
+- Velocidade de leitura impossível para o leitor (ex.: 1280 MB/s num leitor USB) é reconhecida como "veio da memória do
+  computador" e não é usada.
+- Descarga anterior incompleta do mesmo cartão: depois que a nova termina bem, vira informação ("a pasta X pode ser
+  apagada") — no relatório e no Painel.
+- **Checar clipes agora é opcional** (caixinha na tela de descarga, desligada por padrão), porque demora em cartões grandes.
+- Caminhos do NAS no Windows com barras corretas (Z:\TESTE\CAM 01…).
 
 ### Novidades da 1.3 — Atualização automática
 - Ao abrir (e a cada 6 horas), o Mega Log procura versão nova aqui no GitHub, **baixa sozinho em segundo plano**,

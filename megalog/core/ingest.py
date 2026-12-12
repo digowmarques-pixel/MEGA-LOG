@@ -12,7 +12,7 @@ import time
 import uuid
 
 from . import VERSAO, cameras, config, metadados, mhl, relatorio, saude, sistema, validar
-from .util import CHUNK, Cancelado, agora_iso, algoritmo_disponivel, hash_arquivo, novo_hash
+from .util import CHUNK, Cancelado, agora_iso, algoritmo_disponivel, hash_arquivo, novo_hash, sem_cache
 
 PASTAS_LIXO = {".Spotlight-V100", ".Trashes", ".fseventsd", "System Volume Information",
                "$RECYCLE.BIN", ".TemporaryItems", ".DocumentRevisions-V100", "_RELATORIO"}
@@ -203,7 +203,9 @@ def pre_checar(dados_brutos, cfg):
             if dup["status"] in ("ok", "aviso"):
                 msgs.append({"nivel": "aviso", "dup_pasta": dup["pasta_cartao"], "texto": f"Este cartão JÁ FOI descarregado e verificado em {dup['trabalho']} / {dup['camera']} / {dup['pasta_cartao']} ({(dup['inicio'] or '')[:16].replace('T', ' ')})."})
             else:
-                msgs.append({"nivel": "aviso", "dup_pasta": dup["pasta_cartao"], "texto": f"Este cartão tem uma descarga incompleta/com erro em {dup['trabalho']} / {dup['camera']} / {dup['pasta_cartao']}. Você pode retomar na mesma pasta."})
+                msgs.append({"nivel": "aviso", "dup_pasta": dup["pasta_cartao"], "dup_incompleta": True,
+                             "dup_trabalho": dup["trabalho"], "dup_camera": dup["camera"],
+                             "texto": f"Este cartão tem uma descarga incompleta/com erro em {dup['trabalho']} / {dup['camera']} / {dup['pasta_cartao']}. Você pode retomar na mesma pasta."})
 
     pasta = ""
     if dados.get("trabalho") and dados.get("camera") and cfg.get("destino_nas") and not any(x["nivel"] == "erro" for x in msgs):
@@ -240,7 +242,7 @@ class Ingest:
         self.fase = "preparando"
         self.status = "em_andamento"
         # avisos da conferência (câmera trocada, cartão repetido, estrutura...) entram no relatório
-        self.mensagens = [{"nivel": m["nivel"], "texto": m["texto"]} for m in (msgs_iniciais or [])
+        self.mensagens = [{k: v for k, v in m.items() if k != "so_pre"} for m in (msgs_iniciais or [])
                           if not m.get("so_pre") and m["nivel"] in ("aviso", "info")
                           and not (pasta_cartao and m.get("dup_pasta") == pasta_cartao)]
         self.arquivos = []
@@ -291,6 +293,7 @@ class Ingest:
                 "velocidade": vel, "eta": (restante / vel) if vel > 0 else None,
                 "total_arquivos": len(self.arquivos), "mensagens": list(self.mensagens),
                 "inicio": self.registro.get("inicio"), "fim_ts": self.fim_ts, "saude": self.saude,
+                "checar_clipes": bool(self.cfg.get("checar_clipes", False)),
             }
 
     def _msg(self, nivel, texto):
@@ -409,7 +412,7 @@ class Ingest:
         if ff and midias:
             self._fase("metadados", len(midias))
             problemas, defeitos = [], []
-            checar = self.cfg.get("checar_clipes", True)
+            checar = self.cfg.get("checar_clipes", False)
             for a in midias:
                 if self._cancelar:
                     raise Cancelado()
@@ -452,11 +455,21 @@ class Ingest:
                 self.saude = saude.avaliar(self.fonte, m, regs, self.cfg.get("checar_sistema_arquivos", True))
             except Exception as e:  # noqa: BLE001
                 self.saude = {"nivel": "ok", "titulo": "Saúde não verificada", "motivos": [f"Não consegui checar: {e}"], "medidas": m}
+            prob = saude.problemas(self.saude)
             if self.saude["nivel"] == "substituir":
-                self._msg("aviso", "SAÚDE DO CARTÃO: substitua este cartão — " + self.saude["motivos"][0])
+                self._msg("aviso", "Saúde do cartão: SUBSTITUA ESTE CARTÃO — " + prob[0]["texto"])
             elif self.saude["nivel"] == "atencao":
-                self._msg("aviso", "Saúde do cartão: atenção — " + self.saude["motivos"][0])
+                self._msg("aviso", "Saúde do cartão: atenção — " + prob[0]["texto"])
             self._avanco(1)
+
+        # descarga anterior incompleta deste mesmo cartão: esta terminou bem, então a outra pasta sobra
+        if not any(m["nivel"] == "erro" for m in self.mensagens):
+            for m in self.mensagens:
+                if m.get("dup_incompleta"):
+                    m["nivel"] = "info"
+                    m["texto"] = (f"Este cartão tinha uma descarga anterior incompleta em {m.get('dup_trabalho')} / "
+                                  f"{m.get('dup_camera')} / {m['dup_pasta']}. Esta descarga terminou e conferiu tudo: "
+                                  f"a pasta {m['dup_pasta']} pode ser apagada.")
 
         # resultado
         if any(m["nivel"] == "erro" for m in self.mensagens):
@@ -522,6 +535,7 @@ class Ingest:
         try:
             saidas = [open(p, "wb") for p in parciais]
             fi = open(src, "rb")
+            sem_cache(fi.fileno())  # mede a leitura do cartão, não da memória do computador (Mac/Linux)
             try:
                 pos = 0
                 while True:

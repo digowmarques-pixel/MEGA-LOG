@@ -2,7 +2,7 @@
 import os
 
 from PySide6.QtCore import QSettings, Qt, QTimer, Signal
-from PySide6.QtWidgets import (QApplication, QButtonGroup, QCompleter, QFileDialog, QFrame, QGridLayout,
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QCompleter, QFileDialog, QFrame, QGridLayout,
                                QHBoxLayout, QLabel, QLineEdit, QComboBox, QMessageBox, QPushButton,
                                QScrollArea, QVBoxLayout, QWidget)
 
@@ -69,6 +69,10 @@ class JobCard(QFrame):
         self.banner.setWordWrap(True)
         self.banner.hide()
         lay.addWidget(self.banner)
+        self.porque = QLabel("POR QUÊ:")
+        self.porque.setStyleSheet(f"color: {tema.TEXTO2}; font-size: 11px; font-weight: 800; letter-spacing: 1px;")
+        self.porque.hide()
+        lay.addWidget(self.porque)
         self.saude = BlocoSaude()
         self.saude.hide()
         lay.addWidget(self.saude)
@@ -127,7 +131,7 @@ class JobCard(QFrame):
                  if not (e.get("saude") and m["texto"].lower().startswith("saúde do cartão"))]  # já está no quadro
         importantes = [m for m in todas if m["nivel"] in ("erro", "aviso")]
         if fim:
-            visiveis = todas if self.detalhes_abertos else importantes[:3]
+            visiveis = (importantes + [m for m in todas if m not in importantes]) if self.detalhes_abertos else importantes[:4]
             resto = len(todas) - len(visiveis)
             self.bt_detalhes.setVisible(resto > 0 or self.detalhes_abertos)
             self.bt_detalhes.setText("Ocultar detalhes" if self.detalhes_abertos else f"Ver todos os detalhes ({len(todas)})")
@@ -143,13 +147,14 @@ class JobCard(QFrame):
         self.fonte = e.get("fonte", "")
         self.titulo.setText(f"{e.get('trabalho')}  ›  {e.get('camera')}  ›  {e.get('pasta_cartao') or '…'}")
         self.origem.setText(f"Cartão: {e.get('fonte')}   ·   {e.get('total_arquivos', 0)} arquivos")
-        self.fases.definir(e["fase"], e["status"])
+        self.fases.definir(e["fase"], e["status"], e.get("checar_clipes", False))
         fim = e["fase"] == "concluido"
         if not fim:
             pct = e["fase_feito"] / e["fase_total"] if e.get("fase_total") else 0
             self.pct.setText(f"{pct * 100:.0f}%")
             nome_fase = {"preparando": "Preparando", "escaneando": "Lendo o cartão", "copiando": "Copiando",
-                         "verificando": "Conferindo as cópias", "metadados": "Checando os clipes",
+                         "verificando": "Conferindo as cópias",
+                         "metadados": "Checando os clipes" if e.get("checar_clipes") else "Lendo os clipes",
                          "saude": "Checando a saúde do cartão"}.get(e["fase"], e["fase"])
             partes = [nome_fase]
             if e["fase"] in ("copiando", "verificando") and e.get("velocidade"):
@@ -178,6 +183,7 @@ class JobCard(QFrame):
         self.banner.setStyleSheet(f"background: {rgba(cor, 45)}; color: {cor}; border: 2px solid {cor}; border-radius: 10px;"
                                   "padding: 14px; font-size: 16px; font-weight: 900;")
         self.banner.show()
+        self.porque.setVisible(st != "ok")
         if e.get("saude"):
             self.saude.definir(e["saude"])
             self.saude.show()
@@ -324,6 +330,12 @@ class PaginaIngest(QWidget):
         l3.addWidget(self.lista_msgs)
         self.linha_retomar = QHBoxLayout()
         l3.addLayout(self.linha_retomar)
+        self.chk_clipes = QCheckBox("Checar clipes com defeito (opcional, demora mais)")
+        self.chk_clipes.setToolTip("Decodifica o início, o meio e o fim de cada vídeo para achar clipes que a câmera "
+                                   "gravou corrompidos. Leva mais tempo em cartões grandes.")
+        self.chk_clipes.setChecked(bool(config.carregar().get("checar_clipes", False)))
+        self.chk_clipes.toggled.connect(lambda v: config.salvar({"checar_clipes": bool(v)}))
+        l3.addWidget(self.chk_clipes)
         self.bt_iniciar = QPushButton("COPIAR E VERIFICAR")
         self.bt_iniciar.setObjectName("principal")
         self.bt_iniciar.setCursor(Qt.PointingHandCursor)
