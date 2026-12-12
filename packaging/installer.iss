@@ -18,6 +18,12 @@ Compression=lzma2
 SolidCompression=yes
 ArchitecturesInstallIn64BitMode=x64compatible
 WizardStyle=modern
+; instala "só para mim" sem pedir administrador (permite atualizar sozinho sem UAC);
+; o atualizador usa /ALLUSERS quando o app já estava em Arquivos de Programas
+PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=commandline dialog
+CloseApplications=yes
+RestartApplications=no
 
 [Languages]
 Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"

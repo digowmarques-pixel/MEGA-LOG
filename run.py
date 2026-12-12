@@ -11,6 +11,8 @@ if __name__ == "__main__":
     if "--teste" in sys.argv:  # usado no build para conferir o executável
         from megalog.core import config, ingest, metadados, util
         cfg = config.carregar()
+        from megalog.core import atualizador
+        atualizador._contexto_ssl()  # certificados HTTPS embutidos (atualização automática)
         print("ok", util.algoritmo_disponivel("auto"), metadados.achar_ffprobe(cfg) or "sem-ffprobe")
         sys.exit(0)
     from megalog.gui.app import rodar

@@ -30,7 +30,7 @@ a = Analysis(
     pathex=[str(ROOT)],
     binaries=binaries,
     datas=[],
-    hiddenimports=["xxhash"],
+    hiddenimports=["xxhash", "certifi"],
     excludes=excludes,
     noarchive=False,
 )

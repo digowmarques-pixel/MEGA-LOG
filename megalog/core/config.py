@@ -38,6 +38,9 @@ PADRAO = {
     "usar_ffprobe": True,
     "caminho_ffprobe": "",
     "som_ao_concluir": True,
+    # Atualização automática pelo GitHub Releases
+    "atualizar_sozinho": True,
+    "repositorio_atualizacao": "digowmarques-pixel/MEGA-LOG",
     # Saúde do cartão: decodifica trechos dos clipes e checa o sistema de arquivos depois da cópia
     "checar_saude": True,
     "checar_clipes": True,

@@ -1,2 +1,3 @@
 PySide6>=6.5
 xxhash>=3.0     # checksum xxHash64 (padrão do mercado, rápido)
+certifi         # certificados HTTPS para a atualização automática

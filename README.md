@@ -26,6 +26,10 @@ Baixe na página de [Releases](../../releases/latest):
 
 Não precisa instalar mais nada — o leitor de clipes (ffprobe) e o checksum xxHash64 já vêm dentro do app.
 
+**Atualização automática:** a partir da 1.3.0 o Mega Log procura versão nova nas Releases deste repositório,
+baixa em segundo plano, confere o SHA-256 e instala quando o app é fechado (ou na hora, pelo botão
+**Atualizar agora** na barra lateral). Nunca atualiza durante uma descarga. No Mac, deixe o app em **Aplicativos**.
+
 ## Usar
 
 1. **Primeira vez:** o app pede a **pasta do NAS** (Mac: `/Volumes/…` · Windows: a unidade de rede, ex. `Z:\`).
@@ -106,4 +110,5 @@ pytest -q                # testes do motor (cópia, verificação, corrupção, 
 
 Os instaladores são gerados pelo GitHub Actions (`.github/workflows/build.yml`) a cada push na `main`:
 testes → build macOS arm64 / macOS Intel / Windows → Release `v<versão>`.
-Para lançar uma nova versão, aumente `__version__` em `megalog/__init__.py` e atualize `docs/RELEASE_NOTES.md`.
+Para lançar uma nova versão, aumente `__version__` em `megalog/__init__.py` e atualize `docs/RELEASE_NOTES.md`:
+os apps instalados recebem a atualização sozinhos. O repositório precisa ser público para isso funcionar.

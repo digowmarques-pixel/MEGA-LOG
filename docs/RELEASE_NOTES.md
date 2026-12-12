@@ -1,4 +1,4 @@
-## Mega Log 1.2.1
+## Mega Log 1.3.0
 
 Descarga, verificação e log dos cartões das câmeras para o NAS.
 
@@ -7,7 +7,7 @@ Descarga, verificação e log dos cartões das câmeras para o NAS.
 |---|---|
 | `MegaLog-macOS-arm64.dmg` | Mac M1, M2, M3, M4 |
 | `MegaLog-macOS-x86_64.dmg` | Mac Intel |
-| `MegaLog-Setup-1.2.1.exe` | Windows (instalador) |
+| `MegaLog-Setup-1.3.0.exe` | Windows (instalador) |
 | `MegaLog-Windows-x64-portable.zip` | Windows (sem instalar) |
 
 ### Primeira abertura
@@ -16,6 +16,16 @@ Descarga, verificação e log dos cartões das câmeras para o NAS.
 - **Windows:** se o SmartScreen avisar, clique em **Mais informações → Executar assim mesmo**.
 
 Não precisa instalar mais nada: o leitor de clipes (ffprobe) e o checksum xxHash64 já vêm dentro do app.
+
+### Novidades da 1.3 — Atualização automática
+- Ao abrir (e a cada 6 horas), o Mega Log procura versão nova aqui no GitHub, **baixa sozinho em segundo plano**,
+  confere o arquivo (SHA-256) e **instala quando você fecha o app**. Na barra lateral aparece **Atualizar agora**
+  para quem não quiser esperar: o app fecha, atualiza e abre de novo. Nunca atualiza no meio de uma descarga.
+- Configurações → Atualização: ligar/desligar e "Procurar atualização agora".
+- **Esta versão (1.3.0) precisa ser instalada manualmente uma vez.** Daí em diante, as próximas chegam sozinhas.
+- Windows: o instalador agora instala "só para mim" sem pedir administrador (atualizações silenciosas).
+  Quem já tinha o app em Arquivos de Programas continua lá — o Windows pede uma confirmação a cada atualização.
+- Mac: deixe o Mega Log na pasta **Aplicativos** (fora dela o app avisa e não se atualiza sozinho).
 
 ### Correções da 1.2.1
 - **Google Drive, OneDrive, Dropbox, iCloud e outras unidades virtuais não aparecem mais como cartão.** No Windows o app

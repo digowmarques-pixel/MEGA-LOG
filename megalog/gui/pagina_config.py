@@ -13,6 +13,7 @@ CAMPOS = {"trabalho": "Trabalho", "camera": "Câmera", "responsavel": "Responsá
 
 class PaginaConfig(QWidget):
     salvo = Signal()
+    procurar_atualizacao = Signal()
 
     def __init__(self):
         super().__init__()
@@ -98,6 +99,12 @@ class PaginaConfig(QWidget):
         self.susp = QCheckBox("Não deixar o computador dormir durante a descarga")
         l3.addWidget(self.som)
         l3.addWidget(self.susp)
+        l3.addWidget(rotulo("ATUALIZAÇÃO", "secao"))
+        self.auto = QCheckBox("Atualizar sozinho: baixa a versão nova em segundo plano e instala quando o app fechar")
+        l3.addWidget(self.auto)
+        bt_at = QPushButton("Procurar atualização agora")
+        bt_at.clicked.connect(self.procurar_atualizacao.emit)
+        l3.addWidget(bt_at)
         self.info = rotulo("", "dica")
         self.info.setWordWrap(True)
         l3.addWidget(self.info)
@@ -153,6 +160,7 @@ class PaginaConfig(QWidget):
         self.usar_ff.setChecked(bool(c.get("usar_ffprobe", True)))
         self.ffpath.setText(c.get("caminho_ffprobe", ""))
         self.som.setChecked(bool(c.get("som_ao_concluir", True)))
+        self.auto.setChecked(bool(c.get("atualizar_sozinho", True)))
         self.saude.setChecked(bool(c.get("checar_saude", True)))
         self.clipes.setChecked(bool(c.get("checar_clipes", True)))
         self.fs.setChecked(bool(c.get("checar_sistema_arquivos", True)))
@@ -190,6 +198,7 @@ class PaginaConfig(QWidget):
             "algoritmo_hash": self.alg.currentData(), "usar_ffprobe": self.usar_ff.isChecked(),
             "caminho_ffprobe": self.ffpath.text().strip(), "som_ao_concluir": self.som.isChecked(),
             "impedir_suspensao": self.susp.isChecked(), "checar_saude": self.saude.isChecked(),
+            "atualizar_sozinho": self.auto.isChecked(),
             "checar_clipes": self.clipes.isChecked(), "checar_sistema_arquivos": self.fs.isChecked(),
         })
         import os
