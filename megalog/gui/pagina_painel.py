@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QFrame, QH
 
 from ..core import config, painel
 from . import acoes, tema
-from .widgets import (BarraStatus, GraficoBarras, Kpi, ListaMensagens, Pill, bloco, em_segundo_plano, gb, hms,
+from .widgets import (BarraStatus, GraficoBarras, Kpi, ListaMensagens, Pill, PillSaude, bloco, em_segundo_plano, gb, hms,
                       horas, rotulo)
 
 
@@ -129,11 +129,11 @@ class PaginaPainel(QWidget):
         hc.addWidget(self.f_status)
         lc.addLayout(hc)
         lc.addWidget(rotulo("Dois cliques num cartão abrem o relatório."))
-        self.tab_cart = _tabela(["Data", "Trabalho", "Câmera", "Pasta", "Clipes", "Volume", "Material", "Responsável", "Status"])
+        self.tab_cart = _tabela(["Data", "Trabalho", "Câmera", "Pasta", "Clipes", "Volume", "Material", "Responsável", "Cópia", "Saúde do cartão"])
         self.tab_cart.setMinimumHeight(320)
         self.tab_cart.verticalHeader().setDefaultSectionSize(40)
         hh = self.tab_cart.horizontalHeader()
-        for i in range(9):
+        for i in range(10):
             hh.setSectionResizeMode(i, QHeaderView.ResizeToContents)
         hh.setSectionResizeMode(3, QHeaderView.Stretch)
         self.tab_cart.cellDoubleClicked.connect(self._abrir_cartao)
@@ -257,6 +257,14 @@ class PaginaPainel(QWidget):
             h.addWidget(Pill(c["status"]))
             h.addStretch(1)
             self.tab_cart.setCellWidget(i, 8, w)
+            w2 = QWidget()
+            h2 = QHBoxLayout(w2)
+            h2.setContentsMargins(4, 0, 4, 0)
+            ps = PillSaude(c.get("saude") or "", None if c.get("saude") else "—")
+            ps.setToolTip("\n".join(c.get("saude_motivos") or []))
+            h2.addWidget(ps)
+            h2.addStretch(1)
+            self.tab_cart.setCellWidget(i, 9, w2)
 
     def _abrir_cartao(self, linha, _col):
         it = self.tab_cart.item(linha, 0)

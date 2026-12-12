@@ -38,6 +38,10 @@ PADRAO = {
     "usar_ffprobe": True,
     "caminho_ffprobe": "",
     "som_ao_concluir": True,
+    # Saúde do cartão: decodifica trechos dos clipes e checa o sistema de arquivos depois da cópia
+    "checar_saude": True,
+    "checar_clipes": True,
+    "checar_sistema_arquivos": True,
     "impedir_suspensao": True,
 }
 

@@ -16,6 +16,9 @@ AZUL = "#4DA3FF"
 
 COR_STATUS = {"ok": VERDE, "aviso": LARANJA, "erro": VERMELHO, "cancelado": VERMELHO, "em_andamento": VERMELHO}
 TXT_STATUS = {"ok": "OK", "aviso": "AVISO", "erro": "ERRO", "cancelado": "CANCELADO", "em_andamento": "INCOMPLETO"}
+COR_SAUDE = {"ok": VERDE, "atencao": LARANJA, "substituir": VERMELHO}
+TXT_SAUDE = {"ok": "SAUDÁVEL", "atencao": "ATENÇÃO", "substituir": "SUBSTITUIR"}
+ICONE_SAUDE = {"ok": "♥", "atencao": "▲", "substituir": "✖"}
 COR_MARCA = {"Sony": "#F2F2F2", "Panasonic": "#3D8BFF", "Blackmagic": "#FF7A1A", "DJI": "#B8C0C8",
              "AVCHD": "#3D8BFF", "Genérica": "#9A9A9A", "Desconhecida": "#5A5A5A"}
 NOME_MARCA = {"Sony": "SONY", "Panasonic": "LUMIX", "Blackmagic": "BLACKMAGIC", "DJI": "DJI DRONE",

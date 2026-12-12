@@ -1,4 +1,4 @@
-## Mega Log 1.1.0
+## Mega Log 1.2.0
 
 Descarga, verificação e log dos cartões das câmeras para o NAS.
 
@@ -7,7 +7,7 @@ Descarga, verificação e log dos cartões das câmeras para o NAS.
 |---|---|
 | `MegaLog-macOS-arm64.dmg` | Mac M1, M2, M3, M4 |
 | `MegaLog-macOS-x86_64.dmg` | Mac Intel |
-| `MegaLog-Setup-1.1.0.exe` | Windows (instalador) |
+| `MegaLog-Setup-1.2.0.exe` | Windows (instalador) |
 | `MegaLog-Windows-x64-portable.zip` | Windows (sem instalar) |
 
 ### Primeira abertura
@@ -16,6 +16,17 @@ Descarga, verificação e log dos cartões das câmeras para o NAS.
 - **Windows:** se o SmartScreen avisar, clique em **Mais informações → Executar assim mesmo**.
 
 Não precisa instalar mais nada: o leitor de clipes (ffprobe) e o checksum xxHash64 já vêm dentro do app.
+
+### Novidades da 1.2 — Saúde do cartão
+Depois da cópia, o Mega Log dá um veredito sobre o cartão — 🟢 **Cartão saudável**, 🟡 **Atenção** ou 🔴 **Substitua este cartão** — com os motivos:
+- **erros de leitura** que só passaram na segunda tentativa (defeito físico);
+- **travamentos** na leitura (memória desgastada);
+- **velocidade** comparada com cartões iguais já descarregados;
+- **clipes com defeito de gravação**: decodifica início, meio e fim de cada vídeo (pega clipe corrompido que "abre" normalmente);
+- **sistema de arquivos** (checagem somente leitura no Mac; estado informado pelo Windows);
+- **SMART** de CFexpress e SSDs quando o smartmontools está instalado (cartões SD não têm SMART).
+
+Aparece na descarga, no relatório e no Painel (coluna "Saúde do cartão" + alerta para substituir).
 
 ### Novidades da 1.1
 - **Só a mídia, sem o caminho do cartão:** o Mega Log procura fotos, vídeos, proxies e áudio de **todas as extensões em todas as pastas** do cartão

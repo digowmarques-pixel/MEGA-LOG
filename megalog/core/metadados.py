@@ -89,3 +89,39 @@ def ler(ffprobe, caminho):
     if not v and not a:
         out["erro"] = "nenhuma faixa de vídeo/áudio encontrada"
     return out
+
+
+def checar_decodificacao(ffprobe, caminho, duracao, trecho=2.0):
+    """Decodifica ~2 s do início, do meio e do fim do clipe. Retorna None se ok, ou o problema."""
+    if not duracao or duracao <= 0:
+        return None
+    meio = max(duracao / 2 - trecho / 2, 0)
+    fim = max(duracao - trecho - 0.5, 0)
+    intervalos = []
+    for ini in (0.0, meio, fim):
+        intervalos.append(f"{ini:.3f}%+{trecho:.3f}")
+    try:
+        r = subprocess.run(
+            [ffprobe, "-v", "error", "-select_streams", "v:0", "-read_intervals", ",".join(intervalos),
+             "-show_entries", "frame=pts_time", "-of", "csv=p=0", caminho],
+            capture_output=True, text=True, timeout=120, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except subprocess.TimeoutExpired:
+        return "a leitura do clipe travou"
+    except Exception as e:  # noqa: BLE001
+        return str(e)
+    erros = [l.strip() for l in (r.stderr or "").splitlines() if l.strip()]
+    tempos = []
+    for l in (r.stdout or "").splitlines():
+        try:
+            tempos.append(float(l.split(",")[0]))
+        except ValueError:
+            pass
+    if r.returncode != 0 or erros:
+        import re
+        msg = re.sub(r"^\[[^\]]*@ 0x[0-9a-f]+\]\s*", "", erros[-1]) if erros else "falha ao decodificar"
+        return msg[:160]
+    if not tempos:
+        return "nenhum quadro decodificado"
+    if duracao > trecho * 3 and max(tempos) < duracao * 0.7:
+        return f"o clipe para de decodificar em {max(tempos):.1f}s de {duracao:.1f}s (final corrompido)"
+    return None

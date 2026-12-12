@@ -21,6 +21,23 @@ def _num(v):
     return f"{v:.2f}".replace(".", ",")
 
 
+COR_SAUDE = {"ok": ("#e3f6e8", "#11632d"), "atencao": ("#fff4d6", "#7a5200"), "substituir": ("#fde4e2", "#9b1c13")}
+
+
+def _bloco_saude(s):
+    if not s:
+        return ""
+    fundo, cor = COR_SAUDE.get(s.get("nivel"), ("#eee", "#333"))
+    m = s.get("medidas") or {}
+    nums = [x for x in (m.get("modelo"), bytes_legivel(m["capacidade"]) if m.get("capacidade") else "",
+                        m.get("sistema_arquivos_tipo"),
+                        f"leitura {m['velocidade_mb_s']:.0f} MB/s" if m.get("velocidade_mb_s") else "") if x]
+    itens = "".join(f"<li>{escape(x)}</li>" for x in s.get("motivos", []))
+    return (f'<div style="background:{fundo};color:{cor};padding:10px 14px;border-radius:8px;margin:10px 0">'
+            f'<b>Saúde do cartão: {escape(s.get("titulo", ""))}</b><ul style="margin:6px 0">{itens}</ul>'
+            f'<small>{escape(" · ".join(nums))}</small></div>')
+
+
 def html(r):
     t = r.get("totais", {})
     st_txt, st_cls = STATUS_TXT.get(r.get("status"), (r.get("status"), "erro"))
@@ -30,13 +47,16 @@ def html(r):
         m = a.get("midia") or {}
         ver = a.get("verificado") or []
         ok = bool(ver) and all(ver) and not a.get("erro")
+        if a.get("defeito"):
+            ok = False
+            a = dict(a, erro="cópia ok, mas o clipe tem defeito de gravação: " + a["defeito"])
         linhas.append(
             "<tr class='{}'><td>{}</td><td class='n'>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td class='h'>{}</td><td>{}</td></tr>".format(
                 "" if ok else "ruim", escape(a["rel"]), bytes_legivel(a["tamanho"]),
                 duracao_legivel(m["duracao"]) if m.get("duracao") else "",
                 escape(str(m.get("codec") or "")), escape(str(m.get("resolucao") or "")),
                 escape(str(m.get("fps") or "")), escape(str(m.get("timecode") or "")),
-                escape(a.get("hash") or ""), "✔" if ok else "✖ " + escape(a.get("erro") or "não verificado"),
+                escape(a.get("hash") or ""), "✔" if ok else ("⚠ " if a.get("defeito") else "✖ ") + escape(a.get("erro") or "não verificado"),
             ))
     destinos = "".join(f"<li>{escape(d['caminho'])} — {d['verificados']} de {t.get('arquivos', 0)} arquivos conferidos</li>" for d in r.get("destinos", []))
     cam = r.get("camera_detectada") or {}
@@ -75,6 +95,7 @@ tr.ruim td{{background:#fde4e2}}
 <div><span>Início</span><b>{escape((r.get('inicio') or '')[:19].replace('T', ' '))}</b></div>
 <div><span>Fim</span><b>{escape((r.get('fim') or '')[:19].replace('T', ' '))}</b></div>
 </div>
+{_bloco_saude(r.get('saude'))}
 <p><b>Origem:</b> {escape(r.get('fonte') or '')} &nbsp; <b>Máquina:</b> {escape(r.get('maquina') or '')}</p>
 <p><b>Destinos:</b></p><ul>{destinos}</ul>
 {('<p><b>Observações:</b> ' + escape(r['observacoes']) + '</p>') if r.get('observacoes') else ''}

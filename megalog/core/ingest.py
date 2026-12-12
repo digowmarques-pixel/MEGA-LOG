@@ -11,7 +11,7 @@ import threading
 import time
 import uuid
 
-from . import VERSAO, cameras, config, metadados, mhl, relatorio, sistema, validar
+from . import VERSAO, cameras, config, metadados, mhl, relatorio, saude, sistema, validar
 from .util import CHUNK, Cancelado, agora_iso, algoritmo_disponivel, hash_arquivo, novo_hash
 
 PASTAS_LIXO = {".Spotlight-V100", ".Trashes", ".fseventsd", "System Volume Information",
@@ -255,6 +255,10 @@ class Ingest:
         self._cancelar = False
         self._trava = threading.Lock()
         self.registro = {}
+        self.saude = None
+        # medidas da leitura do cartão (para a saúde do cartão)
+        self.med = {"bytes_lidos": 0, "tempo_leitura": 0.0, "travamentos": 0, "arquivos_travados": [],
+                    "erros_recuperados": 0, "arquivos_ilegiveis": 0, "clipes_checados": 0, "clipes_corrompidos": 0}
         self.thread = threading.Thread(target=self._rodar, daemon=True)
 
     # ---- estado para a interface
@@ -286,7 +290,7 @@ class Ingest:
                 "fase_total": self.fase_total, "fase_feito": self.fase_feito,
                 "velocidade": vel, "eta": (restante / vel) if vel > 0 else None,
                 "total_arquivos": len(self.arquivos), "mensagens": list(self.mensagens),
-                "inicio": self.registro.get("inicio"), "fim_ts": self.fim_ts,
+                "inicio": self.registro.get("inicio"), "fim_ts": self.fim_ts, "saude": self.saude,
             }
 
     def _msg(self, nivel, texto):
@@ -361,6 +365,7 @@ class Ingest:
                 raise
             except Exception as e:
                 self._checar_conexoes()
+                self.med["arquivos_ilegiveis"] += 1
                 a["erro"] = f"Falha na cópia: {e}"
                 self._msg("erro", f"{a['rel']}: falha ao copiar ({e})")
 
@@ -403,7 +408,8 @@ class Ingest:
         midias = [a for a in self.arquivos if a["tipo"] == "video" and not a.get("erro")]
         if ff and midias:
             self._fase("metadados", len(midias))
-            problemas = []
+            problemas, defeitos = [], []
+            checar = self.cfg.get("checar_clipes", True)
             for a in midias:
                 if self._cancelar:
                     raise Cancelado()
@@ -412,13 +418,45 @@ class Ingest:
                     a["midia"] = metadados.ler(ff, os.path.join(self.destinos[0], *a["rel"].split("/")))
                     if a["midia"].get("erro"):
                         problemas.append(f"{os.path.basename(a['rel'])} ({a['midia']['erro']})")
+                    elif checar and a["tipo"] == "video":
+                        caminho = os.path.join(self.destinos[0], *a["rel"].split("/"))
+                        defeito = metadados.checar_decodificacao(ff, caminho, a["midia"].get("duracao"))
+                        self.med["clipes_checados"] += 1
+                        if defeito:
+                            a["defeito"] = defeito
+                            defeitos.append(f"{os.path.basename(a['rel'])} ({defeito})")
                     self.duracao_total += a["midia"].get("duracao") or 0
                 self._avanco(1)
             if problemas:
                 self._msg("aviso", f"{len(problemas)} clipe(s) não abriram no leitor de vídeo, podem estar corrompidos NA ORIGEM: {'; '.join(problemas[:5])}")
+            if defeitos:
+                self.med["clipes_corrompidos"] = len(defeitos)
+                self._msg("aviso", f"{len(defeitos)} clipe(s) com defeito de gravação (a cópia é idêntica ao cartão — o problema veio da câmera/cartão). "
+                                   f"Confira antes de formatar: {'; '.join(defeitos[:5])}")
             self._resumo_tecnico(midias)
         elif midias and not ff:
             self._msg("info", "ffprobe não instalado: duração/codec dos clipes não foram lidos (o checksum foi feito normalmente).")
+
+        # saúde do cartão
+        if self.cfg.get("checar_saude", True) and os.path.isdir(self.fonte):
+            self._fase("saude", 1)
+            self.arquivo_atual = "checando a saúde do cartão…"
+            m = dict(self.med)
+            if m["bytes_lidos"] >= 50e6 and m["tempo_leitura"] > 0:
+                m["velocidade_mb_s"] = round(m["bytes_lidos"] / m["tempo_leitura"] / 1e6, 1)
+            try:
+                regs = ler_registros(self.raizes[0])
+            except Exception:  # noqa: BLE001
+                regs = []
+            try:
+                self.saude = saude.avaliar(self.fonte, m, regs, self.cfg.get("checar_sistema_arquivos", True))
+            except Exception as e:  # noqa: BLE001
+                self.saude = {"nivel": "ok", "titulo": "Saúde não verificada", "motivos": [f"Não consegui checar: {e}"], "medidas": m}
+            if self.saude["nivel"] == "substituir":
+                self._msg("aviso", "SAÚDE DO CARTÃO: substitua este cartão — " + self.saude["motivos"][0])
+            elif self.saude["nivel"] == "atencao":
+                self._msg("aviso", "Saúde do cartão: atenção — " + self.saude["motivos"][0])
+            self._avanco(1)
 
         # resultado
         if any(m["nivel"] == "erro" for m in self.mensagens):
@@ -445,6 +483,36 @@ class Ingest:
         if len(combos) > 1:
             self._msg("info", "Configurações diferentes no mesmo cartão: " + "; ".join(f"{k} ({v})" for k, v in combos.items()))
 
+    def _ler_bloco(self, fi, src, pos, tentativas=4):
+        """Lê um bloco do cartão medindo o tempo; se der erro de leitura, tenta de novo (reabrindo o arquivo).
+        Erros recuperados e blocos lentos alimentam a saúde do cartão."""
+        for t in range(tentativas):
+            try:
+                t0 = time.perf_counter()
+                buf = fi.read(CHUNK)
+                dt = time.perf_counter() - t0
+                self.med["bytes_lidos"] += len(buf)
+                self.med["tempo_leitura"] += dt
+                if dt > saude.TRAVAMENTO_SEG and len(buf) >= 1024 * 1024:
+                    self.med["travamentos"] += 1
+                    nome = os.path.basename(src)
+                    if nome not in self.med["arquivos_travados"]:
+                        self.med["arquivos_travados"].append(nome)
+                if t:
+                    self.med["erros_recuperados"] += 1
+                return buf, fi
+            except OSError:
+                if t == tentativas - 1 or not os.path.isdir(self.fonte):
+                    raise
+                time.sleep(0.5 * (t + 1))
+                try:
+                    fi.close()
+                except OSError:
+                    pass
+                fi = open(src, "rb")
+                fi.seek(pos)
+        return b"", fi
+
     def _copiar(self, src, alvos):
         h = novo_hash(self.alg)
         parciais = [x + ".parcial" for x in alvos]
@@ -453,17 +521,22 @@ class Ingest:
         saidas = []
         try:
             saidas = [open(p, "wb") for p in parciais]
-            with open(src, "rb") as fi:
+            fi = open(src, "rb")
+            try:
+                pos = 0
                 while True:
                     if self._cancelar:
                         raise Cancelado()
-                    buf = fi.read(CHUNK)
+                    buf, fi = self._ler_bloco(fi, src, pos)
                     if not buf:
                         break
+                    pos += len(buf)
                     h.update(buf)
                     for o in saidas:
                         o.write(buf)
                     self._avanco(len(buf))
+            finally:
+                fi.close()
             for o in saidas:
                 o.flush()
                 os.fsync(o.fileno())
@@ -513,6 +586,7 @@ class Ingest:
                 "com_erro": sum(1 for a in arquivos if a.get("erro")),
             },
             "mensagens": self.mensagens,
+            "saude": self.saude,
             "arquivos": [{k: v for k, v in a.items() if k != "hash_ts"} for a in arquivos],
         }
 

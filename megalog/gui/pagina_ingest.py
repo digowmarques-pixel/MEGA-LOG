@@ -10,7 +10,7 @@ from ..core import config, ingest, painel, sistema, volumes
 from . import acoes, tema
 from .fluxo import FlowLayout
 from .tema import rgba
-from .widgets import (BarraEtapas, CartaoTile, Fases, ListaMensagens, Pill, Progresso, bloco, em_segundo_plano,
+from .widgets import (BarraEtapas, BlocoSaude, CartaoTile, Fases, ListaMensagens, Pill, Progresso, bloco, em_segundo_plano,
                       gb, hms, rotulo)
 
 
@@ -69,6 +69,9 @@ class JobCard(QFrame):
         self.banner.setWordWrap(True)
         self.banner.hide()
         lay.addWidget(self.banner)
+        self.saude = BlocoSaude()
+        self.saude.hide()
+        lay.addWidget(self.saude)
         self.msgs = ListaMensagens()
         lay.addWidget(self.msgs)
         self.bt_cancelar = QPushButton("Cancelar")
@@ -120,7 +123,8 @@ class JobCard(QFrame):
     def _mostrar_msgs(self):
         e = self.estado
         fim = e.get("fase") == "concluido"
-        todas = e.get("mensagens", [])
+        todas = [m for m in e.get("mensagens", [])
+                 if not (e.get("saude") and m["texto"].lower().startswith("saúde do cartão"))]  # já está no quadro
         importantes = [m for m in todas if m["nivel"] in ("erro", "aviso")]
         if fim:
             visiveis = todas if self.detalhes_abertos else importantes[:3]
@@ -145,7 +149,8 @@ class JobCard(QFrame):
             pct = e["fase_feito"] / e["fase_total"] if e.get("fase_total") else 0
             self.pct.setText(f"{pct * 100:.0f}%")
             nome_fase = {"preparando": "Preparando", "escaneando": "Lendo o cartão", "copiando": "Copiando",
-                         "verificando": "Conferindo as cópias", "metadados": "Lendo os clipes"}.get(e["fase"], e["fase"])
+                         "verificando": "Conferindo as cópias", "metadados": "Checando os clipes",
+                         "saude": "Checando a saúde do cartão"}.get(e["fase"], e["fase"])
             partes = [nome_fase]
             if e["fase"] in ("copiando", "verificando") and e.get("velocidade"):
                 partes.append(f"{gb(e['velocidade'])}/s")
@@ -173,6 +178,9 @@ class JobCard(QFrame):
         self.banner.setStyleSheet(f"background: {rgba(cor, 45)}; color: {cor}; border: 2px solid {cor}; border-radius: 10px;"
                                   "padding: 14px; font-size: 16px; font-weight: 900;")
         self.banner.show()
+        if e.get("saude"):
+            self.saude.definir(e["saude"])
+            self.saude.show()
         self.pill.definir(st)
         for w in (self.pct, self.det, self.barra, self.atual, self.bt_cancelar):
             w.hide()

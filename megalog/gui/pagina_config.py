@@ -86,6 +86,14 @@ class PaginaConfig(QWidget):
         l3.addWidget(rotulo("Caminho do ffprobe (deixe vazio para usar o que vem com o app)"))
         self.ffpath = QLineEdit()
         l3.addWidget(self.ffpath)
+        l3.addWidget(rotulo("SAÚDE DO CARTÃO", "secao"))
+        self.saude = QCheckBox("Avaliar a saúde do cartão depois da cópia (erros e travamentos de leitura, velocidade, SMART)")
+        self.clipes = QCheckBox("Decodificar início, meio e fim de cada clipe para achar defeitos de gravação")
+        self.fs = QCheckBox("Checar o sistema de arquivos do cartão (somente leitura — Mac)")
+        for c in (self.saude, self.clipes, self.fs):
+            l3.addWidget(c)
+        l3.addWidget(rotulo("Para ler o SMART de CFexpress e SSDs (desgaste, erros internos), instale o smartmontools "
+                            "(Mac: brew install smartmontools · Windows: smartmontools.org). Cartões SD não têm SMART.", "dica"))
         self.som = QCheckBox("Tocar um som quando uma descarga terminar")
         self.susp = QCheckBox("Não deixar o computador dormir durante a descarga")
         l3.addWidget(self.som)
@@ -145,10 +153,15 @@ class PaginaConfig(QWidget):
         self.usar_ff.setChecked(bool(c.get("usar_ffprobe", True)))
         self.ffpath.setText(c.get("caminho_ffprobe", ""))
         self.som.setChecked(bool(c.get("som_ao_concluir", True)))
+        self.saude.setChecked(bool(c.get("checar_saude", True)))
+        self.clipes.setChecked(bool(c.get("checar_clipes", True)))
+        self.fs.setChecked(bool(c.get("checar_sistema_arquivos", True)))
         self.susp.setChecked(bool(c.get("impedir_suspensao", True)))
         ff = metadados.achar_ffprobe(c)
         alg = {"md5": "MD5", "sha1": "SHA-1", "xxhash64be": "xxHash64"}[util.algoritmo_disponivel(c.get("algoritmo_hash", "auto"))]
-        self.info.setText(f"Checksum em uso: {alg}   ·   ffprobe: {ff or 'não encontrado'}<br>"
+        from ..core import saude
+        sm = saude.achar_smartctl()
+        self.info.setText(f"Checksum em uso: {alg}   ·   ffprobe: {ff or 'não encontrado'}   ·   smartctl: {sm or 'não instalado'}<br>"
                           f"Mega Log {__version__}   ·   dados do app: {config.pasta_dados()}")
         self._exemplo()
 
@@ -176,7 +189,8 @@ class PaginaConfig(QWidget):
             "campos_obrigatorios": [k for k, cb in self.obrig.items() if cb.isChecked()],
             "algoritmo_hash": self.alg.currentData(), "usar_ffprobe": self.usar_ff.isChecked(),
             "caminho_ffprobe": self.ffpath.text().strip(), "som_ao_concluir": self.som.isChecked(),
-            "impedir_suspensao": self.susp.isChecked(),
+            "impedir_suspensao": self.susp.isChecked(), "checar_saude": self.saude.isChecked(),
+            "checar_clipes": self.clipes.isChecked(), "checar_sistema_arquivos": self.fs.isChecked(),
         })
         import os
         ok = os.path.isdir(self.nas.text().strip())

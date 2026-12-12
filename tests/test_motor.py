@@ -152,3 +152,77 @@ def test_pasta_dos_clipes_por_camera(ambiente):
     assert sorted(a["rel"] for a in job.arquivos) == ["DJI_0001.MP4", "DJI_0001.SRT"]
     _, job = descarregar(ambiente, "BMPCC", "CAM 02")
     assert [a["rel"] for a in job.arquivos] == ["A001_12111030_C001.braw"]
+
+
+# ------------------------------------------------------------------ saúde do cartão
+import subprocess  # noqa: E402
+
+import pytest  # noqa: E402
+
+from conftest import TEM_FFMPEG  # noqa: E402
+from megalog.core import saude  # noqa: E402
+
+
+def test_saude_cartao_bom(ambiente):
+    _, job = descarregar(ambiente, "SONY")
+    assert job.saude["nivel"] == "ok", job.saude
+    if TEM_FFMPEG:
+        assert job.saude["medidas"]["clipes_checados"] == 2
+    assert job.registro["saude"]["nivel"] == "ok"
+
+
+@pytest.mark.skipif(not TEM_FFMPEG, reason="precisa do ffmpeg")
+def test_clipe_com_defeito_de_gravacao(ambiente):
+    c = ambiente["cartoes"] / "SONY/PRIVATE/M4ROOT/CLIP/C0003.MP4"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=25:duration=10",
+                    "-c:v", "libx264", "-preset", "ultrafast", "-g", "25", "-movflags", "+faststart", str(c)], check=True)
+    tam = c.stat().st_size
+    with open(c, "r+b") as f:
+        for frac in (0.45, 0.5, 0.55):
+            f.seek(int(tam * frac))
+            f.write(os.urandom(20000))
+    _, job = descarregar(ambiente, "SONY")
+    assert all(a["verificado"] == [True] for a in job.arquivos)      # a cópia é fiel...
+    assert job.saude["nivel"] == "substituir"                         # ...mas o cartão gravou mal
+    assert any("defeito de gravação" in m["texto"] for m in job.mensagens)
+    assert job.status == "aviso"
+
+
+def test_erro_de_leitura_recuperado(ambiente):
+    class Falha(ingest.Ingest):
+        falhou = False
+
+        def _ler_bloco(self, fi, src, pos, tentativas=4):
+            if not Falha.falhou and src.endswith(".braw"):
+                Falha.falhou = True
+
+                class Quebrado:
+                    def read(self, n):
+                        raise OSError(5, "Input/output error")
+
+                    def close(self):
+                        fi.close()
+                return super()._ler_bloco(Quebrado(), src, pos, tentativas)
+            return super()._ler_bloco(fi, src, pos, tentativas)
+    _, job = descarregar(ambiente, "BMPCC", "CAM 02", classe=Falha)
+    assert job.status in ("ok", "aviso") and all(a["verificado"] == [True] for a in job.arquivos)
+    assert job.saude["medidas"]["erros_recuperados"] == 1
+    assert job.saude["nivel"] == "substituir"
+
+
+def test_leitura_travando(ambiente, monkeypatch):
+    monkeypatch.setattr(saude, "TRAVAMENTO_SEG", -1.0)  # todo bloco >= 1 MB conta como travado
+    _, job = descarregar(ambiente, "BMPCC", "CAM 02")
+    assert job.saude["medidas"]["travamentos"] >= 1
+    assert job.saude["nivel"] == "atencao"
+
+
+def test_velocidade_comparada_com_cartoes_iguais():
+    regs = [{"saude": {"medidas": {"velocidade_mb_s": v, "bytes_lidos": 5e9, "capacidade": 128e9, "modelo": "SDXC"}}}
+            for v in (90, 95, 88, 92)]
+    ref = saude.velocidade_referencia(regs, "SDXC", 127.8e9)
+    assert 89 <= ref <= 93
+    nivel, motivos = saude.classificar({"velocidade_mb_s": 40, "velocidade_ref": ref})
+    assert nivel == "atencao" and "mais lenta" in motivos[0]
+    assert saude.classificar({"velocidade_mb_s": 88, "velocidade_ref": ref})[0] == "ok"
+    assert saude.classificar({"smart": {"aprovado": True, "desgaste": 93}})[0] == "substituir"

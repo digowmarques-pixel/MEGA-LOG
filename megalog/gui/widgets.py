@@ -127,6 +127,71 @@ class Pill(QLabel):
                            f"border-radius: 10px; padding: 2px 10px; font-weight: 800; font-size: 11px;")
 
 
+class PillSaude(Pill):
+    def definir(self, nivel, texto=None):
+        cor = tema.COR_SAUDE.get(nivel, tema.TEXTO2)
+        self.setText(texto or tema.TXT_SAUDE.get(nivel, "—"))
+        self.setAlignment(Qt.AlignCenter)
+        self.setMinimumWidth(92)
+        self.setStyleSheet(f"background: {tema.rgba(cor, 40)}; color: {cor}; border: 1px solid {tema.rgba(cor, 110)};"
+                           f"border-radius: 10px; padding: 2px 10px; font-weight: 800; font-size: 11px;")
+
+
+class BlocoSaude(QFrame):
+    """Quadro 'Saúde do cartão': veredito grande + motivos + números."""
+
+    def __init__(self):
+        super().__init__()
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(14, 12, 14, 12)
+        lay.setSpacing(6)
+        topo = QHBoxLayout()
+        self.icone = QLabel()
+        self.icone.setFixedWidth(34)
+        self.icone.setAlignment(Qt.AlignCenter)
+        tl = QVBoxLayout()
+        tl.setSpacing(0)
+        self.rot = QLabel("SAÚDE DO CARTÃO")
+        self.rot.setStyleSheet(f"color: {tema.TEXTO2}; font-size: 11px; font-weight: 800; letter-spacing: 1px; background: transparent;")
+        self.titulo = QLabel()
+        tl.addWidget(self.rot)
+        tl.addWidget(self.titulo)
+        topo.addWidget(self.icone)
+        topo.addLayout(tl, 1)
+        lay.addLayout(topo)
+        self.motivos = QLabel()
+        self.motivos.setWordWrap(True)
+        self.motivos.setTextFormat(Qt.RichText)
+        self.motivos.setStyleSheet("background: transparent; font-size: 12px;")
+        lay.addWidget(self.motivos)
+        self.numeros = QLabel()
+        self.numeros.setWordWrap(True)
+        self.numeros.setStyleSheet(f"background: transparent; color: {tema.TEXTO2}; font-size: 11px;")
+        lay.addWidget(self.numeros)
+
+    def definir(self, s):
+        nivel = s.get("nivel", "ok")
+        cor = tema.COR_SAUDE.get(nivel, tema.TEXTO2)
+        self.setStyleSheet(f"BlocoSaude {{ background: {tema.rgba(cor, 22)}; border: 1px solid {tema.rgba(cor, 120)}; border-radius: 10px; }}")
+        self.icone.setText(tema.ICONE_SAUDE.get(nivel, "?"))
+        self.icone.setStyleSheet(f"color: {cor}; font-size: 24px; font-weight: 900; background: transparent;")
+        self.titulo.setText(s.get("titulo", ""))
+        self.titulo.setStyleSheet(f"color: {cor}; font-size: 16px; font-weight: 900; background: transparent;")
+        self.motivos.setText("<br>".join(f"• {m}" for m in s.get("motivos", [])))
+        m = s.get("medidas") or {}
+        partes = []
+        if m.get("modelo"):
+            partes.append(m["modelo"])
+        if m.get("capacidade"):
+            partes.append(gb(m["capacidade"]))
+        if m.get("sistema_arquivos_tipo"):
+            partes.append(m["sistema_arquivos_tipo"])
+        if m.get("velocidade_mb_s"):
+            partes.append(f"leitura {m['velocidade_mb_s']:.0f} MB/s")
+        partes.append("SMART: " + ("lido" if m.get("smart") else "não disponível"))
+        self.numeros.setText("   ·   ".join(partes))
+
+
 class Kpi(QFrame):
     def __init__(self, titulo, icone=""):
         super().__init__()
@@ -342,7 +407,8 @@ class Progresso(QWidget):
 
 class Fases(QWidget):
     """Copiar → Verificar → Metadados → Relatório, com a fase atual destacada."""
-    ETAPAS = [("copiando", "Copiar"), ("verificando", "Verificar"), ("metadados", "Ler clipes"), ("concluido", "Relatório")]
+    ETAPAS = [("copiando", "Copiar"), ("verificando", "Verificar"), ("metadados", "Checar clipes"), ("saude", "Saúde"),
+              ("concluido", "Relatório")]
 
     def __init__(self):
         super().__init__()

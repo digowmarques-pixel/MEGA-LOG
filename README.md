@@ -74,6 +74,20 @@ Configurações → **O que copiar do cartão**. O relatório (`arquivos.csv`) g
 | **Cartão já descarregado antes** | Computador não dorme durante a descarga |
 | Espaço livre no NAS | Arquivo `.mhl`, relatório para imprimir/PDF, log CSV |
 
+## Saúde do cartão
+
+Cartões SD/microSD não informam a própria saúde ao computador, então o Mega Log mede sinais concretos durante e
+depois da cópia e dá um veredito — 🟢 **saudável**, 🟡 **atenção** ou 🔴 **substitua este cartão** — com os motivos:
+
+| Sinal | O que indica |
+|---|---|
+| Erro de leitura que só passou na nova tentativa | defeito físico no cartão |
+| Blocos que travam na leitura (> 2 s) | memória desgastada fazendo correção de erros |
+| Velocidade bem abaixo de cartões iguais já descarregados | cartão degradado ou falsificado |
+| Clipe que não decodifica no início/meio/fim | gravação corrompida (a cópia é fiel — o defeito veio do cartão/câmera) |
+| Sistema de arquivos com erro (Mac: checagem somente leitura; Windows: estado do volume) | cartão precisa ser formatado na câmera / pode estar falhando |
+| SMART (CFexpress e SSDs, com [smartmontools](https://www.smartmontools.org) instalado) | desgaste, erros internos, alerta crítico |
+
 ## Painel
 
 Trabalhos, cartões, volume no NAS, horas de material, gráficos por câmera e por data, alertas
