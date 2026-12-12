@@ -257,7 +257,9 @@ class CartaoTile(QFrame):
         self.destaque = 0.0
         self.setFixedSize(QSize(200, 132))
         self.setCursor(Qt.PointingHandCursor)
-        self.setToolTip(vol["caminho"])
+        prova = vol["camera"].get("prova")
+        self.setToolTip(vol["caminho"] + (f"\nCâmera reconhecida pela pasta {prova}" if prova
+                                          else "\nNenhuma estrutura de câmera na raiz deste disco"))
 
     def mousePressEvent(self, e):
         self.clicado.emit(self.vol["caminho"])

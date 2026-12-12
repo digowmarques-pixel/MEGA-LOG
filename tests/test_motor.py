@@ -226,3 +226,38 @@ def test_velocidade_comparada_com_cartoes_iguais():
     assert nivel == "atencao" and "mais lenta" in motivos[0]
     assert saude.classificar({"velocidade_mb_s": 88, "velocidade_ref": ref})[0] == "ok"
     assert saude.classificar({"smart": {"aprovado": True, "desgaste": 93}})[0] == "substituir"
+
+
+# ------------------------------------------------------------------ reconhecimento só pela raiz
+def test_nao_inventa_camera():
+    # backup de Lumix dentro de uma pasta qualquer (ex.: Google Drive) NÃO é cartão Lumix
+    assert cameras.detectar(["Fotos antigas/DCIM/100_PANA/P1000001.JPG"])["fabricante"] == "Desconhecida"
+    assert cameras.detectar(["Meu Drive/P1000001.JPG", "Projetos/DJI_0001.MP4"])["fabricante"] == "Desconhecida"
+    assert cameras.detectar(["Backup/Cartao/PRIVATE/M4ROOT/CLIP/C0001.MP4"])["fabricante"] == "Desconhecida"
+    assert cameras.detectar(["Jobs/2025/Natal/X/A001_12111030_C001.braw"])["fabricante"] == "Desconhecida"
+    # estrutura na raiz: reconhece e diz por quê
+    r = cameras.detectar(["DCIM/100_PANA/P1000001.MOV"])
+    assert r["fabricante"] == "Panasonic" and r["prova"] == "DCIM/100_PANA"
+    assert cameras.detectar(["DCIM/DJI_001/DJI_20261212_0001_D.MP4"])["fabricante"] == "DJI"
+    assert cameras.detectar(["A001_12111030_C001.braw"])["fabricante"] == "Blackmagic"
+
+
+def test_deteccao_rapida_olha_so_a_raiz(tmp_path):
+    from conftest import arq
+    drive = tmp_path / "Google Drive"
+    arq(str(drive / "Meu Drive/Backup/DCIM/100_PANA/P1000001.JPG"))
+    arq(str(drive / "Meu Drive/P1000002.JPG"))
+    assert cameras.deteccao_rapida(str(drive))["fabricante"] == "Desconhecida"
+    cartao = tmp_path / "LUMIX"
+    arq(str(cartao / "DCIM/100_PANA/P1000001.MOV"))
+    assert cameras.deteccao_rapida(str(cartao))["fabricante"] == "Panasonic"
+
+
+def test_unidades_de_nuvem_ficam_fora():
+    from megalog.core import volumes
+    for nome in ("Google Drive (G:)", "Google Drive", "OneDrive - Pessoal", "Dropbox", "iCloud Drive", "GoogleDrive"):
+        assert volumes.eh_nuvem(nome), nome
+    for nome in ("LUMIX (E:)", "Untitled", "NO NAME", "SONY_A7S", "EOS_DIGITAL", "MEGALUME 01", "MEGA 01 (E:)",
+                 "BLACKBOX", "XBOX", "DRIVE A"):
+        assert not volumes.eh_nuvem(nome), nome
+    assert volumes.eh_fs_virtual("macfuse") and volumes.eh_fs_virtual("dfsfuse_DFS") and not volumes.eh_fs_virtual("exfat")

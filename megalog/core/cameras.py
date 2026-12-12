@@ -54,49 +54,84 @@ def tipo_arquivo(rel):
 RE_BMD = re.compile(r"^[A-Z]\d{3}_\d{8}_C\d{3}\.(MOV|BRAW|MXF)$")
 RE_DJI_DIR = re.compile(r"^DCIM/(\d{3}MEDIA|DJI_\d+)/")
 RE_PANA_DIR = re.compile(r"^DCIM/\d{3}_PANA/")
+RE_PANA_ARQ = re.compile(r"^DCIM/[^/]+/P\d{7}\.[A-Z0-9]+$")
+
+
+def _raso(u, niveis=1):
+    """Arquivo na raiz do cartão ou até `niveis` pastas abaixo dela."""
+    return u.count("/") <= niveis
 
 
 def detectar(rels):
-    """rels: lista de caminhos relativos com '/'. Retorna dict com fabricante e detalhe."""
-    up = [r.upper() for r in rels]
-    nomes = [os.path.basename(u) for u in up]
+    """Reconhece a câmera SÓ pela estrutura que ela grava na RAIZ do cartão.
 
-    if any(u.startswith("PRIVATE/M4ROOT/") for u in up):
-        return {"fabricante": "Sony", "detalhe": "XAVC (PRIVATE/M4ROOT)"}
-    if any(u.startswith("XDROOT/") or u.startswith("PRIVATE/XDROOT/") for u in up):
-        return {"fabricante": "Sony", "detalhe": "XDCAM / XAVC (XDROOT)"}
-    if any(n.endswith(".BRAW") for n in nomes):
-        return {"fabricante": "Blackmagic", "detalhe": "Blackmagic RAW"}
-    if any(RE_BMD.match(n) for n in nomes):
-        return {"fabricante": "Blackmagic", "detalhe": "ProRes / H.265 Blackmagic"}
-    if any(RE_DJI_DIR.match(u) for u in up) or any(n.startswith("DJI_") for n in nomes):
-        return {"fabricante": "DJI", "detalhe": "Drone / DJI"}
-    if any(RE_PANA_DIR.match(u) for u in up) or any(re.match(r"^P\d{7}\.", n) for n in nomes):
-        return {"fabricante": "Panasonic", "detalhe": "Lumix (DCIM/xxx_PANA)"}
-    if any(u.startswith("PRIVATE/AVCHD/") for u in up):
-        return {"fabricante": "AVCHD", "detalhe": "AVCHD (Panasonic/Sony antiga)"}
-    if any(u.startswith("DCIM/") for u in up):
-        return {"fabricante": "Genérica", "detalhe": "Cartão com pasta DCIM"}
-    return {"fabricante": "Desconhecida", "detalhe": "Estrutura não reconhecida"}
+    Uma pasta de backup qualquer (ex.: 'Fotos antigas/DCIM/100_PANA') não conta: na dúvida o
+    resultado é "Desconhecida" — nunca um nome de câmera chutado.
+    rels: caminhos relativos à raiz, com '/'. Retorna {fabricante, detalhe, prova}.
+    """
+    up = [r.upper().lstrip("/") for r in rels]
+
+    def achou(fab, detalhe, prova):
+        return {"fabricante": fab, "detalhe": detalhe, "prova": prova}
+
+    for u in up:
+        if u.startswith("PRIVATE/M4ROOT/"):
+            return achou("Sony", "XAVC (PRIVATE/M4ROOT)", "PRIVATE/M4ROOT")
+    for u in up:
+        if u.startswith("XDROOT/") or u.startswith("PRIVATE/XDROOT/"):
+            return achou("Sony", "XDCAM / XAVC (XDROOT)", "XDROOT")
+    for u in up:
+        if _raso(u) and u.endswith(".BRAW"):
+            return achou("Blackmagic", "Blackmagic RAW", os.path.basename(u))
+    for u in up:
+        if _raso(u) and RE_BMD.match(os.path.basename(u)):
+            return achou("Blackmagic", "ProRes / H.265 Blackmagic", os.path.basename(u))
+    for u in up:
+        if RE_DJI_DIR.match(u):
+            return achou("DJI", "Drone / DJI", "/".join(u.split("/")[:2]))
+    for u in up:
+        if RE_PANA_DIR.match(u) or RE_PANA_ARQ.match(u):
+            return achou("Panasonic", "Lumix (DCIM/xxx_PANA)", "/".join(u.split("/")[:2]))
+    for u in up:
+        if u.startswith("PRIVATE/AVCHD/"):
+            return achou("AVCHD", "AVCHD (Panasonic/Sony antiga)", "PRIVATE/AVCHD")
+    for u in up:
+        if u.startswith("DCIM/"):
+            return achou("Genérica", "Cartão com pasta DCIM", "DCIM")
+    return {"fabricante": "Desconhecida", "detalhe": "Estrutura de câmera não encontrada na raiz", "prova": ""}
 
 
-def deteccao_rapida(raiz, limite=400):
-    """Olha só os primeiros níveis do cartão (rápido) para mostrar na lista de volumes."""
+def deteccao_rapida(raiz, limite=300):
+    """Olha só a raiz e as pastas de câmera (DCIM, PRIVATE, XDROOT) — rápido e sem varrer o disco inteiro."""
     rels = []
     try:
-        for dirpath, dirnames, filenames in os.walk(raiz):
-            prof = os.path.relpath(dirpath, raiz).count(os.sep)
-            if prof >= 3:
-                dirnames[:] = []
-            dirnames[:] = [d for d in dirnames if not d.startswith(".") and d not in ("System Volume Information", "$RECYCLE.BIN")]
-            for f in filenames:
-                rels.append(os.path.relpath(os.path.join(dirpath, f), raiz).replace(os.sep, "/"))
-            for d in dirnames:
-                rels.append(os.path.relpath(os.path.join(dirpath, d), raiz).replace(os.sep, "/") + "/")
-            if len(rels) > limite:
-                break
+        with os.scandir(raiz) as it:
+            topo = list(it)[:limite]
     except OSError:
-        pass
+        return detectar([])
+    for e in topo:
+        nome = e.name
+        if nome.startswith(".") or nome in ("System Volume Information", "$RECYCLE.BIN"):
+            continue
+        try:
+            eh_dir = e.is_dir()
+        except OSError:
+            continue
+        if not eh_dir:
+            rels.append(nome)
+            continue
+        rels.append(nome + "/")
+        if nome.upper() in ("DCIM", "PRIVATE", "XDROOT"):
+            try:
+                with os.scandir(e.path) as it2:
+                    for e2 in list(it2)[:50]:
+                        rels.append(f"{nome}/{e2.name}/" if e2.is_dir() else f"{nome}/{e2.name}")
+                        if e2.is_dir() and nome.upper() == "DCIM":
+                            with os.scandir(e2.path) as it3:
+                                for e3 in list(it3)[:5]:
+                                    rels.append(f"{nome}/{e2.name}/{e3.name}")
+            except OSError:
+                pass
     return detectar(rels)
 
 

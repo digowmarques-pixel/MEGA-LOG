@@ -22,7 +22,7 @@ ICONE_SAUDE = {"ok": "♥", "atencao": "▲", "substituir": "✖"}
 COR_MARCA = {"Sony": "#F2F2F2", "Panasonic": "#3D8BFF", "Blackmagic": "#FF7A1A", "DJI": "#B8C0C8",
              "AVCHD": "#3D8BFF", "Genérica": "#9A9A9A", "Desconhecida": "#5A5A5A"}
 NOME_MARCA = {"Sony": "SONY", "Panasonic": "LUMIX", "Blackmagic": "BLACKMAGIC", "DJI": "DJI DRONE",
-              "AVCHD": "AVCHD", "Genérica": "CÂMERA", "Desconhecida": "DESCONHECIDO"}
+              "AVCHD": "AVCHD", "Genérica": "CÂMERA (DCIM)", "Desconhecida": "NÃO RECONHECIDO"}
 
 
 def rgba(cor, alfa):
