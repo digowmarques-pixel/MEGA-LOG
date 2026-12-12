@@ -1,0 +1,109 @@
+name: Build Mega Log
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg libegl1 libxkbcommon0
+      - run: pip install -r requirements-dev.txt
+      - run: pytest -q
+
+  build:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, name: macOS-arm64 }     # Apple Silicon (M1–M4)
+          - { os: macos-15-intel, name: macOS-x86_64 }  # Mac Intel
+          - { os: windows-latest, name: Windows-x64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+
+      - name: Dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller pillow
+
+      - name: ffprobe embutido
+        run: python packaging/fetch_ffmpeg.py
+
+      - name: Ícones
+        run: python packaging/make_icons.py
+
+      - name: PyInstaller
+        run: pyinstaller packaging/megalog.spec --noconfirm --clean
+
+      - name: Teste rápido do executável (macOS)
+        if: runner.os == 'macOS'
+        run: '"dist/Mega Log.app/Contents/MacOS/MegaLog" --teste'
+
+      - name: Teste rápido do executável (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath dist\MegaLog\MegaLog.exe -ArgumentList "--teste" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { exit 1 }
+
+      - name: DMG (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          codesign --force --deep --sign - "dist/Mega Log.app" || true
+          mkdir -p stage && cp -R "dist/Mega Log.app" stage/ && ln -s /Applications stage/Applications
+          hdiutil create -volname "Mega Log" -srcfolder stage -ov -format UDZO "dist/MegaLog-${{ matrix.name }}.dmg"
+
+      - name: ZIP + instalador (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = python -c "import megalog; print(megalog.__version__)"
+          Compress-Archive -Path dist\MegaLog\* -DestinationPath "dist\MegaLog-${{ matrix.name }}-portable.zip"
+          choco install innosetup -y --no-progress
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" packaging\installer.iss
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MegaLog-${{ matrix.name }}
+          path: |
+            dist/*.dmg
+            dist/*.zip
+            dist/*Setup*.exe
+
+  # Publica (ou atualiza) a Release vX.Y.Z com os instaladores a cada push na main.
+  # A versão vem de megalog/__init__.py — para lançar uma nova, aumente __version__.
+  release:
+    if: >-
+      always() && !cancelled() && needs.build.result != 'skipped' &&
+      github.event_name == 'push' &&
+      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    needs: build
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Versão
+        id: ver
+        run: echo "version=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' megalog/__init__.py)" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with: { path: artifacts }
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: Mega Log ${{ steps.ver.outputs.version }}
+          body_path: docs/RELEASE_NOTES.md
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          files: artifacts/**/*

@@ -1,0 +1,77 @@
+import copy
+import json
+import os
+import threading
+
+import platform
+
+
+def pasta_dados():
+    """Pasta de dados do usuário (o app instalado é somente leitura)."""
+    if os.environ.get("MEGALOG_DADOS"):
+        p = os.environ["MEGALOG_DADOS"]
+    elif platform.system() == "Darwin":
+        p = os.path.expanduser("~/Library/Application Support/Mega Log")
+    elif platform.system() == "Windows":
+        p = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "Mega Log")
+    else:
+        p = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "mega-log")
+    os.makedirs(p, exist_ok=True)
+    return p
+
+
+def _caminho():
+    return os.path.join(pasta_dados(), "config.json")
+
+PADRAO = {
+    # Pasta do NAS montada no computador. Ex.: Mac "/Volumes/PRODUCAO"  Windows "Z:\\" ou "\\\\NAS\\PRODUCAO"
+    "destino_nas": "",
+    # Destinos extras opcionais (ex.: um HD de backup). Copiados ao mesmo tempo que o NAS.
+    "destinos_extras": [],
+    "cameras": ["CAM 01", "CAM 02", "DRONE"],
+    # Pasta de cada cartão dentro de TRABALHO/CAMERA. Variáveis: {data} {diaria} {n}
+    "padrao_pasta_cartao": "{data}_{diaria}_CARTAO{n:02d}",
+    "campos_obrigatorios": ["trabalho", "camera", "diaria", "responsavel"],
+    "algoritmo_hash": "auto",
+    "usar_ffprobe": True,
+    "caminho_ffprobe": "",
+    "som_ao_concluir": True,
+    "impedir_suspensao": True,
+}
+
+_trava = threading.Lock()
+
+
+def carregar():
+    with _trava:
+        cfg = copy.deepcopy(PADRAO)
+        if os.path.exists(_caminho()):
+            try:
+                with open(_caminho(), encoding="utf-8") as f:
+                    cfg.update(json.load(f))
+            except Exception:
+                pass
+        return cfg
+
+
+def salvar(novo):
+    with _trava:
+        cfg = copy.deepcopy(PADRAO)
+        if os.path.exists(_caminho()):
+            try:
+                with open(_caminho(), encoding="utf-8") as f:
+                    cfg.update(json.load(f))
+            except Exception:
+                pass
+        for k in PADRAO:
+            if k in novo:
+                cfg[k] = novo[k]
+        tmp = _caminho() + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(cfg, f, ensure_ascii=False, indent=2)
+        os.replace(tmp, _caminho())
+        return cfg
+
+
+def destinos(cfg):
+    return [d for d in [cfg.get("destino_nas", "")] + list(cfg.get("destinos_extras") or []) if d]

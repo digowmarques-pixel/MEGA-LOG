@@ -1,0 +1,88 @@
+# Mega Log
+
+Descarga e verificação dos **cartões das câmeras** para o **NAS**, com log de cada cartão
+e um painel de status da produtora. Roda em **macOS** (Apple Silicon e Intel) e **Windows**.
+
+Fluxo em três passos: **① coloque o cartão → ② preencha o log → ③ COPIAR E VERIFICAR**.
+O cartão aparece sozinho, com a câmera reconhecida (Sony, Lumix, Blackmagic, DJI), e no fim
+o app diz com todas as letras: **PODE FORMATAR** ou **NÃO FORMATE**.
+
+![Descarregar](docs/tela-descarregar.png)
+
+## Instalar
+
+Baixe na página de [Releases](../../releases/latest):
+
+| Arquivo | Para |
+|---|---|
+| `MegaLog-macOS-arm64.dmg` | Mac M1, M2, M3, M4 |
+| `MegaLog-macOS-x86_64.dmg` | Mac Intel |
+| `MegaLog-Setup-x.y.z.exe` | Windows (instalador) |
+| `MegaLog-Windows-x64-portable.zip` | Windows (sem instalar) |
+
+- **Mac:** abra o `.dmg`, arraste o **Mega Log** para **Aplicativos**. Na primeira vez: botão direito no app → **Abrir** → **Abrir**
+  (ou Ajustes do Sistema → Privacidade e Segurança → **Abrir Mesmo Assim**).
+- **Windows:** rode o instalador. Se o SmartScreen avisar: **Mais informações → Executar assim mesmo**.
+
+Não precisa instalar mais nada — o leitor de clipes (ffprobe) e o checksum xxHash64 já vêm dentro do app.
+
+## Usar
+
+1. **Primeira vez:** o app pede a **pasta do NAS** (Mac: `/Volumes/…` · Windows: a unidade de rede, ex. `Z:\`).
+2. **Coloque o cartão no leitor.** Ele aparece na tela com a marca da câmera e já fica selecionado.
+3. **Preencha:** trabalho (a lista mostra os que já existem no NAS), câmera (CAM 01 / CAM 02 / DRONE),
+   diária, responsável e, se quiser, a etiqueta do cartão. A conferência roda sozinha enquanto você digita.
+4. Clique em **COPIAR E VERIFICAR**. Pode colocar o próximo cartão enquanto o anterior copia.
+5. Espere o resultado:
+   - 🟩 **TUDO CONFERE — PODE FORMATAR O CARTÃO** → clique em **Ejetar cartão**.
+   - 🟧 **CÓPIAS CONFEREM — LEIA OS AVISOS** → leia antes de formatar.
+   - 🟥 **ERRO — NÃO FORMATE O CARTÃO** → descarregue de novo (o botão **Retomar** continua de onde parou).
+
+### Estrutura no NAS
+
+```
+NAS/
+└── NOME DO TRABALHO/
+    ├── CAM 01/
+    │   └── 2026-12-12_D01_CARTAO01/          ← cartão inteiro, estrutura original
+    │       ├── PRIVATE/… ou DCIM/…
+    │       ├── 2026-12-12_D01_CARTAO01_<data>.mhl   ← checksums (padrão da indústria)
+    │       └── _RELATORIO/  relatorio.html · relatorio.json · arquivos.csv
+    ├── CAM 02/
+    ├── DRONE/
+    └── _LOG/
+        ├── ingest_log.csv                     ← uma linha por cartão (abre no Excel)
+        └── cartoes/*.json                     ← usado pelo Painel
+```
+
+## O que o Mega Log confere
+
+| Antes de copiar | Durante e depois |
+|---|---|
+| Campos obrigatórios | Checksum xxHash64 calculado na leitura do cartão |
+| Nome do trabalho: caracteres proibidos, acentos, **nome parecido com trabalho existente** | **Releitura de cada cópia no NAS** e comparação |
+| Câmera escolhida × câmera detectada | Quantidade de arquivos conferidos |
+| Clipes com 0 bytes / suspeitos | Clipes que não abrem (possível defeito na origem) |
+| Estrutura do cartão (ex.: Sony sem XML) | Cartão removido ou NAS desconectado no meio → para e avisa |
+| **Cartão já descarregado antes** | Computador não dorme durante a descarga |
+| Espaço livre no NAS | Arquivo `.mhl`, relatório para imprimir/PDF, log CSV |
+
+## Painel
+
+Trabalhos, cartões, volume no NAS, horas de material, gráficos por câmera e por diária, alertas
+(erro, descarga incompleta, cartão repetido, pasta fora do padrão) e busca "onde está o clipe C0042?".
+Qualquer computador com o Mega Log e acesso ao NAS vê o mesmo painel.
+
+![Painel](docs/tela-painel.png)
+
+## Desenvolvimento
+
+```bash
+pip install -r requirements-dev.txt
+python run.py            # abre o app
+pytest -q                # testes do motor (cópia, verificação, corrupção, retomada…)
+```
+
+Os instaladores são gerados pelo GitHub Actions (`.github/workflows/build.yml`) a cada push na `main`:
+testes → build macOS arm64 / macOS Intel / Windows → Release `v<versão>`.
+Para lançar uma nova versão, aumente `__version__` em `megalog/__init__.py` e atualize `docs/RELEASE_NOTES.md`.
