@@ -316,3 +316,99 @@ def test_relatorio_explica_o_aviso(ambiente):
     _, job = descarregar(ambiente, "SONY")          # repetido -> aviso
     html = relatorio.html(job.registro)
     assert job.status == "aviso" and "Por quê:" in html and "JÁ FOI descarregado" in html
+
+
+# ------------------------------------------------------------------ segurança do "pode formatar"
+def _estragar(caminho):
+    with open(caminho, "r+b") as f:
+        f.seek(500)
+        b = f.read(1)
+        f.seek(500)
+        f.write(bytes([b[0] ^ 0xFF]))
+
+
+def test_retomar_refaz_copia_danificada(ambiente):
+    pre, job = descarregar(ambiente, "LUMIX")
+    alvo = os.path.join(job.destinos[0], "P1000001.MOV")
+    _estragar(alvo)
+    _, job2 = descarregar(ambiente, "LUMIX", retomar_pasta=job.pasta_cartao)
+    assert job2.status != "erro", job2.mensagens
+    assert any("foram refeitas: P1000001.MOV" in m["texto"] for m in job2.mensagens)
+    with open(alvo, "rb") as a, open(ambiente["cartoes"] / "LUMIX/DCIM/100_PANA/P1000001.MOV", "rb") as b:
+        assert a.read() == b.read()
+
+
+def test_retomar_so_libera_se_a_nova_copia_conferir(ambiente):
+    class SempreCorrompe(ingest.Ingest):
+        def _copiar(self, src, alvos):
+            h = super()._copiar(src, alvos)
+            for x in alvos:
+                _estragar(x)
+            return h
+    _, job = descarregar(ambiente, "LUMIX")
+    _estragar(os.path.join(job.destinos[0], "P1000001.MOV"))
+    _, job2 = descarregar(ambiente, "LUMIX", classe=SempreCorrompe, retomar_pasta=job.pasta_cartao)
+    assert job2.status == "erro"
+
+
+def test_retomar_com_cartao_instavel_nao_libera(ambiente):
+    class LeituraMuda(ingest.Ingest):
+        def _copiar(self, src, alvos):
+            super()._copiar(src, alvos)
+            return "0" * 16
+    _, job = descarregar(ambiente, "LUMIX")
+    _estragar(os.path.join(job.destinos[0], "P1000001.MOV"))
+    _, job2 = descarregar(ambiente, "LUMIX", classe=LeituraMuda, retomar_pasta=job.pasta_cartao)
+    assert job2.status == "erro"
+    assert any("duas leituras" in m["texto"] for m in job2.mensagens)
+
+
+def test_avisa_arquivo_que_ficou_no_cartao(ambiente):
+    from conftest import arq
+    arq(str(ambiente["cartoes"] / "SONY/DOCS/contrato.pdf"))
+    pre, job = descarregar(ambiente, "SONY")
+    assert any(m["nivel"] == "aviso" and "contrato.pdf" in m["texto"] for m in pre["mensagens"])
+    assert job.status == "aviso"
+    assert [m["texto"].count("contrato.pdf") for m in job.mensagens if "contrato.pdf" in m["texto"]] == [1]
+    assert job.registro["fora_da_copia"] == ["DOCS/contrato.pdf"]
+
+
+def test_arquivo_de_sistema_da_camera_nao_vira_aviso(ambiente):
+    pre, _ = descarregar(ambiente, "SONY")  # tem MEDIAPRO.XML fora da pasta dos clipes
+    assert not any("NÃO entram na cópia" in m["texto"] for m in pre["mensagens"])
+
+
+def test_windows_confere_sem_cache(ambiente, monkeypatch):
+    from megalog.core import leitura_direta, util
+    lidos = []
+
+    def blocos(caminho, n):
+        lidos.append(caminho)
+        with open(caminho, "rb") as f:
+            while b := f.read(n):
+                yield b
+    monkeypatch.setattr(util.platform, "system", lambda: "Windows")
+    monkeypatch.setattr(leitura_direta, "blocos", blocos)
+    alvo = ambiente["cartoes"] / "BMPCC/A001_12111030_C001.braw"
+    h = util.novo_hash("md5")
+    h.update(alvo.read_bytes())
+    avisos = []
+    assert util.hash_arquivo(str(alvo), "md5", com_cache=lambda: avisos.append(1)) == h.hexdigest()
+    assert lidos and not avisos
+
+    def recusa(caminho, n):
+        raise leitura_direta.SemLeituraDireta(87)
+        yield
+    monkeypatch.setattr(leitura_direta, "blocos", recusa)
+    assert util.hash_arquivo(str(alvo), "md5", com_cache=lambda: avisos.append(1)) == h.hexdigest()
+    assert avisos == [1]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="usa a API do Windows")
+@pytest.mark.parametrize("tamanho", [0, 1, 4096, 4097, 8 * 1024 * 1024, 8 * 1024 * 1024 + 123])
+def test_leitura_direta_no_windows(tmp_path, tamanho):
+    from megalog.core import leitura_direta
+    p = tmp_path / "ção.bin"
+    dados = os.urandom(tamanho)
+    p.write_bytes(dados)
+    assert b"".join(leitura_direta.blocos(str(p), 8 * 1024 * 1024)) == dados

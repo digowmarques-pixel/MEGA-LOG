@@ -6,6 +6,8 @@ import platform
 import re
 import unicodedata
 
+from . import leitura_direta
+
 CHUNK = 8 * 1024 * 1024  # 8 MB
 
 
@@ -48,7 +50,29 @@ def sem_cache(fd):
             pass
 
 
-def hash_arquivo(caminho, alg, ao_ler=None, cancelado=None):
+def _hash_direto(caminho, alg, ao_ler, cancelado):
+    """Windows: hash lendo direto do disco/NAS, sem o cache de memória."""
+    h, lidos = novo_hash(alg), 0
+    for buf in leitura_direta.blocos(caminho, CHUNK):
+        if cancelado and cancelado():
+            raise Cancelado()
+        h.update(buf)
+        lidos += len(buf)
+        if ao_ler:
+            ao_ler(len(buf))
+    if lidos != os.path.getsize(caminho):
+        raise OSError(f"leitura incompleta ({lidos} bytes)")
+    return h.hexdigest()
+
+
+def hash_arquivo(caminho, alg, ao_ler=None, cancelado=None, com_cache=None):
+    """com_cache: chamado se o Windows não aceitar ler esse arquivo sem o cache de memória."""
+    if platform.system() == "Windows":
+        try:
+            return _hash_direto(caminho, alg, ao_ler, cancelado)
+        except leitura_direta.SemLeituraDireta:
+            if com_cache:
+                com_cache()
     h = novo_hash(alg)
     with open(caminho, "rb", buffering=0) as f:
         sem_cache(f.fileno())

@@ -88,8 +88,16 @@ def ler_registros(raiz):
     return list(ultimos.values())
 
 
+def aviso_fora(fora):
+    lista = "; ".join(fora[:8]) + (f" e mais {len(fora) - 8}" if len(fora) > 8 else "")
+    return (f"{len(fora)} arquivo(s) do cartão NÃO entram na cópia, porque não são foto, vídeo nem áudio conhecido: {lista}. "
+            "Se precisar deles, copie à mão ou use Configurações → O que copiar do cartão → cartão inteiro, antes de formatar.")
+
+
 def mensagens_selecao(info):
     msgs = []
+    if info.get("fora"):  # so_pre: na descarga o aviso é refeito com o que estiver no cartão na hora
+        msgs.append({"so_pre": True, "nivel": "aviso", "texto": aviso_fora(info["fora"])})
     if info.get("sem_midia"):
         msgs.append({"nivel": "aviso", "texto": "Não achei a pasta dos clipes neste cartão — vou copiar o cartão inteiro, com as pastas."})
     elif info.get("pastas"):
@@ -257,6 +265,8 @@ class Ingest:
         self._cancelar = False
         self._trava = threading.Lock()
         self.registro = {}
+        self.fora = []             # arquivos do cartão que não entraram na cópia
+        self._leu_com_cache = set()  # destinos em que a conferência não pôde evitar o cache do Windows
         self.saude = None
         # medidas da leitura do cartão (para a saúde do cartão)
         self.med = {"bytes_lidos": 0, "tempo_leitura": 0.0, "travamentos": 0, "arquivos_travados": [],
@@ -339,7 +349,10 @@ class Ingest:
             self._msg("erro", f"Não consegui ler: {e}")
         self.total_bytes = sum(a["tamanho"] for a in self.arquivos)
         self.deteccao = cameras.detectar([a["rel"] for a in self.arquivos])
-        self.arquivos, _ = cameras.selecionar(self.arquivos, self.cfg.get("modo_copia", "midia"))
+        self.arquivos, info = cameras.selecionar(self.arquivos, self.cfg.get("modo_copia", "midia"))
+        self.fora = info.get("fora") or []
+        if self.fora:
+            self._msg("aviso", aviso_fora(self.fora))
 
         pasta_cam = os.path.join(self.raizes[0], d["trabalho"], d["camera"])
         self.pasta_cartao = self.pasta_cartao_fixa or nome_pasta_cartao(self.cfg, d, pasta_cam)
@@ -374,6 +387,7 @@ class Ingest:
 
         # 2) verificação: relê cada cópia e compara
         self._fase("verificando", self.total_bytes * len(self.destinos))
+        refeitos = []
         for a in self.arquivos:
             a["verificado"] = []
             for p in self.destinos:
@@ -384,18 +398,34 @@ class Ingest:
                 ok = False
                 if a.get("hash"):
                     try:
-                        if os.path.getsize(alvo) != a["tamanho"]:
-                            raise ValueError("tamanho diferente")
-                        ok = hash_arquivo(alvo, self.alg, self._avanco, self._cancelado) == a["hash"]
+                        ok = self._confere(alvo, a)
+                        if not ok and a.get("retomado"):
+                            # a cópia veio da descarga anterior e está danificada: copia de novo do cartão
+                            src = os.path.join(self.fonte, *a["origem"].split("/"))
+                            with self._trava:
+                                self.fase_total += 2 * a["tamanho"]
+                            if self._copiar(src, [alvo]) != a["hash"]:
+                                raise ValueError("o cartão devolveu dados diferentes em duas leituras")
+                            ok = self._confere(alvo, a)
+                            if ok:
+                                refeitos.append(a["rel"])
                         if not ok:
                             raise ValueError("checksum diferente")
                     except Cancelado:
                         raise
                     except Exception as e:
                         self._checar_conexoes()
+                        ok = False
                         a["erro"] = f"Verificação falhou em {p}: {e}"
                         self._msg("erro", f"{a['rel']}: CÓPIA NÃO CONFERE em {p} ({e})")
                 a["verificado"].append(ok)
+
+        if refeitos:
+            self._msg("info", f"{len(refeitos)} cópia(s) da descarga anterior estavam danificadas e foram refeitas: "
+                              f"{'; '.join(refeitos[:5])}")
+        if self._leu_com_cache:
+            self._msg("info", "O Windows não permitiu ler sem o cache de memória em: " + "; ".join(sorted(self._leu_com_cache))
+                      + ". A conferência foi feita pela leitura normal, que pode vir da memória do computador.")
 
         # 3) conferência de contagem
         for i, p in enumerate(self.destinos):
@@ -478,6 +508,13 @@ class Ingest:
             self.status = "aviso"
         else:
             self.status = "ok"
+
+    def _confere(self, alvo, a):
+        if os.path.getsize(alvo) != a["tamanho"]:
+            raise ValueError("tamanho diferente")
+        raiz = next((r for r in self.raizes if _dentro(alvo, r)), os.path.dirname(alvo))
+        return hash_arquivo(alvo, self.alg, self._avanco, self._cancelado,
+                            lambda: self._leu_com_cache.add(raiz)) == a["hash"]
 
     def _checar_conexoes(self):
         if not os.path.isdir(self.fonte):
@@ -600,6 +637,7 @@ class Ingest:
                 "com_erro": sum(1 for a in arquivos if a.get("erro")),
             },
             "mensagens": self.mensagens,
+            "fora_da_copia": self.fora,
             "saude": self.saude,
             "arquivos": [{k: v for k, v in a.items() if k != "hash_ts"} for a in arquivos],
         }

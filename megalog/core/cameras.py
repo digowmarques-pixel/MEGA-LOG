@@ -22,6 +22,9 @@ EXT_AUDIO = {".WAV", ".BWF", ".MP3", ".AAC", ".M4A", ".AIF", ".AIFF", ".FLAC", "
 EXT_MIDIA = EXT_VIDEO | EXT_PROXY | EXT_FOTO | EXT_AUDIO
 # Arquivos de apoio que não são clipe (metadados, legendas de GPS, índices)
 EXT_AUX = {".SRT", ".XML", ".THM", ".SIDECAR", ".BIN", ".CPI", ".BDM", ".MPL", ".INF", ".XMP", ".RMD", ".LOG"}
+# Índices e bancos de dados que a câmera cria sozinha (Sony, Canon, Nikon, Panasonic, AVCHD)
+EXT_SISTEMA = EXT_AUX | {".BNP", ".INP", ".INT", ".DAT", ".IDX", ".IND", ".CTG", ".MRK", ".DSC", ".TDT", ".TID",
+                         ".PMPD", ".DB", ".SMI", ".PPN", ".CLPI", ".MPLS", ".BDMV"}
 # Pastas de miniaturas geradas pela câmera (não são material gravado)
 PASTAS_MINIATURA = {"THMBNL", "THUMBNAIL", "THUMBNAILS", ".THUMBNAILS", "AVCHDTN", "CANONMSC", "THM", "THUMB"}
 
@@ -221,5 +224,8 @@ def selecionar(arquivos, modo="midia"):
     for a in sel:
         if a["tipo"] in ("video", "foto", "audio", "proxy"):
             tipos[ext(a["rel"]).lstrip(".")] = tipos.get(ext(a["rel"]).lstrip("."), 0) + 1
-    return sel, {"pastas": pastas, "ignorados": len(arquivos) - len(sel), "renomeados": renomeados,
+    # arquivo que não parece ser da câmera e ficou para trás: quem formata precisa saber
+    fora = [a["origem"] for a in arquivos if pasta(a) not in pastas and a["tipo"] != "miniatura"
+            and ext(a["origem"]) not in EXT_SISTEMA]
+    return sel, {"pastas": pastas, "ignorados": len(arquivos) - len(sel) - len(fora), "fora": fora, "renomeados": renomeados,
                  "tipos": sorted(tipos.items(), key=lambda x: -x[1])}
